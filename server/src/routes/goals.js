@@ -1,5 +1,7 @@
 import express from 'express';
 import Goal from '../models/Goal.js';
+import User from '../models/User.js';
+import { normalizeCurrency } from '../lib/fx.js';
 import { auth } from '../middleware/auth.js';
 
 const router = express.Router();
@@ -22,7 +24,9 @@ router.post('/', async (req, res, next) => {
       return res.status(400).json({ message: 'Title and target amount are required' });
     }
 
+    const userDoc = await User.findById(req.userId).select('currency').lean();
     const goal = await Goal.create({
+      currency: normalizeCurrency(req.body.currency) || normalizeCurrency(userDoc?.currency, 'PKR'),
       user: req.userId,
       title,
       titleUr,

@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import api, { peekApiCache, subscribeApiCacheKey } from '@/lib/api';
 import { getCategoryLabel } from '@/lib/category';
+import { useFx } from '@/context/FxContext';
 import { useFormatPKR, formatAmount, formatTransactionDate, formatTransactionTime } from '@/lib/format';
 import { getCurrency } from '@/constants/currencies';
 import { useAuth } from '@/context/AuthContext';
@@ -75,6 +76,7 @@ type Transaction = {
   _id: string;
   type: 'expense' | 'income' | 'savings';
   amount: number;
+  currency?: string;
   category?: string;
   customCategory?: string;
   paymentMethod?: string;
@@ -149,6 +151,7 @@ function openEditParams(item: Transaction) {
     type,
     id: item._id,
     amount: String(item.amount ?? ''),
+    currency: item.currency || '',
     category: item.category || '',
     customCategory: item.customCategory || '',
     paymentMethod: item.paymentMethod || '',
@@ -336,6 +339,7 @@ function MiniExpenseBars({
 export default function ExpensesScreen() {
   const { t, i18n } = useTranslation();
   const formatPKR = useFormatPKR();
+  const { convert } = useFx();
   const { user } = useAuth();
   const currency = getCurrency(user?.currency || 'PKR');
   const router = useRouter();
@@ -531,8 +535,8 @@ export default function ExpensesScreen() {
     [monthRows, i18n.language, flowMode]
   );
   const periodListTotal = useMemo(
-    () => items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0),
-    [items]
+    () => items.reduce((sum, item) => sum + convert(Number(item.amount) || 0, item.currency), 0),
+    [items, convert]
   );
   const useMonthSummary = period === 'month';
   const monthCount = isAllMode
@@ -560,7 +564,7 @@ export default function ExpensesScreen() {
       const map = new Map<string, number>();
       for (const item of items) {
         const id = pickId(item);
-        map.set(id, (map.get(id) || 0) + item.amount);
+        map.set(id, (map.get(id) || 0) + convert(item.amount, item.currency));
       }
       return Array.from(map.entries())
         .map(([_id, total]) => ({ _id, total }))
@@ -595,6 +599,7 @@ export default function ExpensesScreen() {
     summary?.incomeCategoryBreakdown,
     summary?.categoryBreakdown,
     items,
+    convert,
   ]);
 
   const spendSlices = useMemo(() => {
@@ -638,19 +643,20 @@ export default function ExpensesScreen() {
       else {
         title = d.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
       }
+      const itemAmt = convert(item.amount, item.currency);
       const dayAmt =
         flowMode === 'all'
-          ? item.amount
+          ? itemAmt
           : flowMode === 'income'
             ? item.type === 'income'
-              ? item.amount
+              ? itemAmt
               : 0
             : flowMode === 'savings'
               ? isSavingsTxn(item)
-                ? item.amount
+                ? itemAmt
                 : 0
               : item.type === 'expense' && !isSavingsTxn(item)
-                ? item.amount
+                ? itemAmt
                 : 0;
       const existing = groups.get(key);
       if (existing) {
@@ -667,7 +673,7 @@ export default function ExpensesScreen() {
         dayTotal: g.total,
         data: g.data,
       }));
-  }, [filteredItems, i18n.language, t, flowMode]);
+  }, [filteredItems, i18n.language, t, flowMode, convert]);
 
   const selectedIsIncome = selected?.type === 'income';
   const selectedIsSavings = selected ? isSavingsTxn(selected) : false;
@@ -764,7 +770,7 @@ export default function ExpensesScreen() {
         </View>
         <AppText variant="amountSm" color={amountColor} style={styles.txnAmount}>
           {isIncome ? '+ ' : savings ? '→ ' : '- '}
-          {formatPKR(item.amount)}
+          {formatPKR(item.amount, item.currency)}
         </AppText>
         <Ionicons name="chevron-forward" size={16} color={muted} />
       </Pressable>
@@ -1128,7 +1134,7 @@ export default function ExpensesScreen() {
               </AppText>
               <AppText variant="amount" color={selectedTint} style={styles.detailAmount}>
                 {selectedIsIncome ? '+' : selectedIsSavings ? '→' : '−'}
-                {formatPKR(selected.amount)}
+                {formatPKR(selected.amount, selected.currency)}
               </AppText>
             </View>
 

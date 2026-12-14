@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from '@/components/AppText';
-import { bankInitials, bankLogoCandidates, getBankBrand } from '@/constants/bankLogos';
+import { bankInitials, getBankBrand } from '@/constants/bankLogos';
 import { Brand } from '@/constants/theme';
 
 type Props = {
@@ -10,16 +10,20 @@ type Props = {
   size?: number;
   /** Cash / wallet glyph instead of bank mark */
   cash?: boolean;
+  /** Colour for the initials badge (user-chosen account colour). */
+  color?: string;
 };
 
-export function BankLogo({ name, size = 32, cash }: Props) {
+/**
+ * Accounts are user-created, so the name is free text: we never look it up on remote logo
+ * services. Only logos bundled with the app (known brands) are used; otherwise initials on the
+ * account colour.
+ */
+export function BankLogo({ name, size = 32, cash, color }: Props) {
   const brand = useMemo(() => (cash ? null : getBankBrand(name)), [cash, name]);
   /** Local only when we explicitly set it (missing/wrong remote marks). */
   const localLogo = brand?.logo;
-  const candidates = useMemo(
-    () => (cash || localLogo ? [] : bankLogoCandidates(name)),
-    [cash, localLogo, name]
-  );
+  const candidates: string[] = [];
   const [index, setIndex] = useState(0);
   const remoteUri = candidates[index] || null;
 
@@ -28,7 +32,7 @@ export function BankLogo({ name, size = 32, cash }: Props) {
   }, [name, cash]);
 
   const radius = Math.round(size * 0.28);
-  const bg = brand?.color || Brand.primary;
+  const bg = color || brand?.color || Brand.primary;
 
   if (cash) {
     return (
@@ -42,7 +46,7 @@ export function BankLogo({ name, size = 32, cash }: Props) {
     );
   }
 
-  if (localLogo) {
+  if (localLogo && !color) {
     return (
       <View style={[styles.wrap, styles.imageWrap, { width: size, height: size, borderRadius: radius }]}>
         <Image

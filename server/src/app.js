@@ -11,6 +11,8 @@ import dashboardRoutes from './routes/dashboard.js';
 import backupRoutes from './routes/backup.js';
 import bankAccountRoutes from './routes/bankAccounts.js';
 import searchRoutes from './routes/search.js';
+import fxRoutes from './routes/fx.js';
+import categoryRoutes from './routes/categories.js';
 import { PRIVACY_HTML, TERMS_HTML, ACCOUNT_DELETION_HTML } from './legalPages.js';
 
 const app = express();
@@ -57,6 +59,8 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/backup', backupRoutes);
 app.use('/api/bank-accounts', bankAccountRoutes);
 app.use('/api/search', searchRoutes);
+app.use('/api/fx', fxRoutes);
+app.use('/api/categories', categoryRoutes);
 
 app.use((err, _req, res, _next) => {
   console.error(err);

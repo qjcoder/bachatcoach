@@ -31,6 +31,7 @@ export type LoanEntryEditTarget = {
   contactId: string;
   direction: 'i_lent' | 'i_borrowed';
   entry: LoanEntryReport;
+  currency?: string;
 };
 
 type LoanEntryEditSheetProps = {
@@ -50,7 +51,7 @@ export function LoanEntryEditSheet({
   const { showAlert, showConfirm } = useDialog();
   const { user } = useAuth();
   const { text, muted, border, field, card } = usePageChrome();
-  const currency = getCurrency(user?.currency);
+  const currency = getCurrency(target?.currency || user?.currency);
   const accent =
     target?.direction === 'i_borrowed' ? Brand.danger : Brand.primary;
 

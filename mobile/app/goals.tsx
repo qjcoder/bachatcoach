@@ -3,7 +3,7 @@ import { View, StyleSheet, FlatList, RefreshControl, Pressable } from 'react-nat
 import { useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import api from '@/lib/api';
-import { useFormatPKR } from '@/lib/format';
+import { useFormatOwn } from '@/lib/format';
 import { useDialog } from '@/context/DialogContext';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
@@ -26,6 +26,7 @@ type Goal = {
   titleUr?: string;
   targetAmount: number;
   currentAmount: number;
+  currency?: string;
   deadline?: string;
   isCompleted: boolean;
   icon?: string;
@@ -38,7 +39,7 @@ const SAVINGS = Brand.secondary;
 export default function GoalsScreen() {
   const { t, i18n } = useTranslation();
   const { showAlert } = useDialog();
-  const formatPKR = useFormatPKR();
+  const formatPKR = useFormatOwn();
   const scheme = useColorScheme() ?? 'light';
   const colors = Colors[scheme];
   const isRTL = useIsRTL();
@@ -144,7 +145,7 @@ export default function GoalsScreen() {
                     {getTitle(item)}
                   </AppText>
                   <AppText variant="bodySmall" color={colors.muted} numberOfLines={1} style={styles.goalAmount}>
-                    {formatPKR(item.currentAmount)} / {formatPKR(item.targetAmount)}
+                    {formatPKR(item.currentAmount, item.currency)} / {formatPKR(item.targetAmount, item.currency)}
                   </AppText>
                 </View>
                 <AppText variant="amountMd" color={SAVINGS} align="center" shrink style={styles.goalPct}>

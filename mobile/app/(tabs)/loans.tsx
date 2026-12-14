@@ -14,7 +14,8 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Ionicons } from '@expo/vector-icons';
 import api, { peekApiCache, subscribeApiCacheKey } from '@/lib/api';
-import { useFormatPKR } from '@/lib/format';
+import { useFormatPKR, useFormatOwn } from '@/lib/format';
+import { useFx } from '@/context/FxContext';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { EmptyState } from '@/components/EmptyState';
@@ -50,6 +51,7 @@ type Contact = {
   phone?: string;
   direction: 'i_lent' | 'i_borrowed';
   balance: number;
+  currency?: string;
   isSettled?: boolean;
   purpose?: string;
   openedOn?: string;
@@ -63,8 +65,8 @@ type Contact = {
 type StatusFilter = 'all' | 'active' | 'repaid' | 'overdue';
 type SortKey = 'newest' | 'amount' | 'name' | 'due';
 
-function sumBalances(items: Contact[]) {
-  return items.reduce((sum, c) => sum + (Number(c.balance) || 0), 0);
+function sumBalances(items: Contact[], toDisplay: (amount: number, from?: string) => number) {
+  return items.reduce((sum, c) => sum + toDisplay(Number(c.balance) || 0, c.currency), 0);
 }
 
 function sumLoanCounts(items: Contact[]) {
@@ -91,6 +93,8 @@ function contactStatus(c: Contact): 'active' | 'repaid' | 'overdue' {
 export default function LoansScreen() {
   const { t, i18n } = useTranslation();
   const formatPKR = useFormatPKR();
+  const formatOwn = useFormatOwn();
+  const { convert } = useFx();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -147,15 +151,15 @@ export default function LoansScreen() {
     const lentActive = lentPeople.filter((c) => !c.isSettled && c.balance > 0);
     const borrowedActive = borrowedPeople.filter((c) => !c.isSettled && c.balance > 0);
     return {
-      totalLent: sumBalances(lentActive),
-      totalBorrowed: sumBalances(borrowedActive),
+      totalLent: sumBalances(lentActive, convert),
+      totalBorrowed: sumBalances(borrowedActive, convert),
       lentPeople: lentActive.length,
       borrowedPeople: borrowedActive.length,
       lentLoans: sumLoanCounts(lentActive),
       borrowedLoans: sumLoanCounts(borrowedActive),
       overdueCount: people.filter((c) => contactStatus(c) === 'overdue').length,
     };
-  }, [lentPeople, borrowedPeople, people]);
+  }, [lentPeople, borrowedPeople, people, convert]);
 
   const applyFilterSort = useCallback(
     (list: Contact[]) => {
@@ -170,7 +174,9 @@ export default function LoansScreen() {
 
       const sorted = [...next];
       sorted.sort((a, b) => {
-        if (sortKey === 'amount') return (b.balance || 0) - (a.balance || 0);
+        if (sortKey === 'amount') {
+          return convert(b.balance || 0, b.currency) - convert(a.balance || 0, a.currency);
+        }
         if (sortKey === 'name') {
           return getContactName(a, i18n.language).localeCompare(getContactName(b, i18n.language));
         }
@@ -273,7 +279,7 @@ export default function LoansScreen() {
         key={item._id}
         name={getContactName(item, i18n.language)}
         purpose={item.purpose || undefined}
-        amount={formatPKR(item.balance)}
+        amount={formatOwn(item.balance, item.currency)}
         openedLabel={
           item.direction === 'i_lent'
             ? t('loans.lentOn', { date: opened, defaultValue: `Lent on ${opened}` })
@@ -292,6 +298,7 @@ export default function LoansScreen() {
             name: getContactName(item, i18n.language),
             direction: item.direction,
             balance: item.balance,
+            currency: item.currency,
           })
         }
         remindLabel={canRemind ? t('loans.remind') : undefined}
@@ -315,7 +322,7 @@ export default function LoansScreen() {
                     getContactName(item, i18n.language),
                     item.balance,
                     lang,
-                    getCurrency(user?.currency).code,
+                    getCurrency(item.currency || user?.currency).code,
                     item.dueDate
                   );
                   await sendWhatsAppReminder(phone, message);

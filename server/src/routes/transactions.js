@@ -1,6 +1,8 @@
 import express from 'express';
 import Transaction from '../models/Transaction.js';
 import BankAccount from '../models/BankAccount.js';
+import User from '../models/User.js';
+import { normalizeCurrency } from '../lib/fx.js';
 import { auth } from '../middleware/auth.js';
 
 const router = express.Router();
@@ -44,7 +46,7 @@ function normalizeTags(value) {
 
 async function resolveBankAccount(userId, paymentMethod, bankAccountId) {
   if (paymentMethod !== 'bank') {
-    return { bankAccount: null, bankAccountName: '' };
+    return { bankAccount: null, bankAccountName: '', currency: '' };
   }
   if (!bankAccountId) {
     const err = new Error('Select a bank account');
@@ -57,7 +59,7 @@ async function resolveBankAccount(userId, paymentMethod, bankAccountId) {
     err.status = 400;
     throw err;
   }
-  return { bankAccount: account._id, bankAccountName: account.name };
+  return { bankAccount: account._id, bankAccountName: account.name, currency: account.currency || '' };
 }
 
 function serializeTxn(t) {
@@ -99,7 +101,7 @@ router.get('/', async (req, res, next) => {
 
     const transactions = await Transaction.find(filter)
       .select(
-        'type amount category customCategory paymentMethod bankAccount bankAccountName note tags date receiptImage'
+        'type amount currency category customCategory paymentMethod bankAccount bankAccountName note tags date receiptImage'
       )
       .sort({ date: -1 })
       .limit(Math.min(Math.max(Number(limit) || 50, 1), 2000))
@@ -129,6 +131,7 @@ router.patch('/:id', async (req, res, next) => {
     const {
       type,
       amount,
+      currency,
       category,
       paymentMethod,
       bankAccount,
@@ -154,6 +157,12 @@ router.patch('/:id', async (req, res, next) => {
         return res.status(400).json({ message: 'Enter a valid amount' });
       }
       transaction.amount = nextAmount;
+    }
+
+    if (currency != null) {
+      const code = normalizeCurrency(currency);
+      if (!code) return res.status(400).json({ message: 'Invalid currency' });
+      transaction.currency = code;
     }
 
     if (category != null && transaction.type !== 'savings') transaction.category = category;
@@ -201,6 +210,7 @@ router.post('/', async (req, res, next) => {
     const {
       type,
       amount,
+      currency,
       category,
       paymentMethod,
       bankAccount,
@@ -228,10 +238,15 @@ router.post('/', async (req, res, next) => {
     const method = paymentMethod || 'cash';
     const bank = await resolveBankAccount(req.userId, method, bankAccount);
 
+    const userDoc = await User.findById(req.userId).select('currency').lean();
+    const txnCurrency =
+      normalizeCurrency(currency) || normalizeCurrency(bank.currency) || normalizeCurrency(userDoc?.currency, 'PKR');
+
     const transaction = await Transaction.create({
       user: req.userId,
       type,
       amount,
+      currency: txnCurrency,
       category: resolvedCategory,
       paymentMethod: method,
       bankAccount: bank.bankAccount || undefined,

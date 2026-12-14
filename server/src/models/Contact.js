@@ -22,6 +22,8 @@ const contactSchema = new mongoose.Schema(
     dueDate: { type: Date, default: null },
     entries: [loanEntrySchema],
     isSettled: { type: Boolean, default: false },
+    /** ISO currency the loan amounts are in. */
+    currency: { type: String, trim: true, uppercase: true, default: '', maxlength: 3 },
   },
   { timestamps: true }
 );

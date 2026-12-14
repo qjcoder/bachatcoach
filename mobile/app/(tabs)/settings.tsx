@@ -52,7 +52,9 @@ import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { Brand, Radius, Shadow, Spacing } from '@/constants/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CURRENCIES, getCurrency } from '@/constants/currencies';
+import { getCurrency } from '@/constants/currencies';
+import { CurrencyPickerSheet } from '@/components/CurrencyPickerSheet';
+import { CurrencySwitchSheet } from '@/components/CurrencySwitchSheet';
 import { UserAvatar } from '@/components/UserAvatar';
 import { pickProfileFromCamera, pickProfileFromLibrary } from '@/lib/profileImage';
 import { useUserDisplayName } from '@/hooks/useUserDisplayName';
@@ -109,7 +111,7 @@ export default function SettingsScreen() {
   const [languageSearch, setLanguageSearch] = useState('');
   const [savingLanguage, setSavingLanguage] = useState(false);
   const [currencyModal, setCurrencyModal] = useState(false);
-  const [currencySearch, setCurrencySearch] = useState('');
+  const [switchTarget, setSwitchTarget] = useState<string | null>(null);
   const [salaryDayModal, setSalaryDayModal] = useState(false);
   const [savingCurrency, setSavingCurrency] = useState(false);
   const [photoModal, setPhotoModal] = useState(false);
@@ -168,14 +170,6 @@ export default function SettingsScreen() {
   const currentLanguage = getLanguage(currentLang);
   const filteredLanguages = useMemo(() => filterLanguages(languageSearch), [languageSearch]);
   const currentCurrency = getCurrency(user?.currency);
-
-  const filteredCurrencies = useMemo(() => {
-    const q = currencySearch.trim().toLowerCase();
-    if (!q) return CURRENCIES;
-    return CURRENCIES.filter(c =>
-      c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || c.nameUr.includes(q) || c.symbol.includes(q)
-    );
-  }, [currencySearch]);
 
   const applyLanguage = async (lang: AppLanguage, alsoChangeCurrency: boolean) => {
     setSavingLanguage(true);
@@ -340,13 +334,17 @@ export default function SettingsScreen() {
     await setBiometricEnabled(value); setBioOn(value);
   };
 
-  const selectCurrency = async (code: string) => {
-    if (code === user?.currency) { setCurrencyModal(false); return; }
+  const selectCurrency = (code: string) => {
+    setCurrencyModal(false);
+    if (code === user?.currency) return;
+    setSwitchTarget(code);
+  };
+
+  const confirmCurrency = async (code: string) => {
     setSavingCurrency(true);
     try {
       await updateCurrency(code);
-      setCurrencyModal(false);
-      setCurrencySearch('');
+      setSwitchTarget(null);
       showAlert({
         title: t('settings.allSetTitle'),
         message: t('settings.currencyUpdatedMsg'),
@@ -920,39 +918,20 @@ export default function SettingsScreen() {
         </View>
       </BottomSheet>
 
-      <BottomSheet
+      <CurrencyPickerSheet
         visible={currencyModal}
-        title={t('settings.selectCurrency')}
-        scrollable={false}
-        onClose={() => { setCurrencyModal(false); setCurrencySearch(''); }}>
-        <TextField label={t('settings.searchCurrency')} icon="search-outline" value={currencySearch} onChangeText={setCurrencySearch} autoCapitalize="characters" />
-        <FlatList
-          data={filteredCurrencies} keyExtractor={(item) => item.code} style={styles.listSheet} keyboardShouldPersistTaps="handled"
-          renderItem={({ item }) => {
-            const selected = item.code === user?.currency;
-            const name = currentLang === 'ur' ? item.nameUr : item.name;
-            return (
-          <Pressable
-            onPress={() => selectCurrency(item.code)}
-            disabled={savingCurrency}
-            style={[
-              styles.pickerRow,
-              { borderBottomColor: colors.border },
-              selected && styles.pickerRowSelected,
-            ]}>
-                <RTLRow gap={12}>
-                  <View style={styles.pickerBadge}><AppText variant="bodySemibold" color={Brand.primary}>{item.symbol}</AppText></View>
-                  <View style={{ flex: 1 }}>
-                    <AppText variant="bodySemibold" color={colors.text}>{item.code}</AppText>
-                    <AppText variant="caption" color={colors.muted}>{name}</AppText>
-                  </View>
-                  {selected && <Ionicons name="checkmark-circle" size={22} color={Brand.primary} />}
-                </RTLRow>
-              </Pressable>
-            );
-          }}
-        />
-      </BottomSheet>
+        selected={user?.currency}
+        onClose={() => setCurrencyModal(false)}
+        onSelect={(code) => selectCurrency(code)}
+      />
+
+      <CurrencySwitchSheet
+        visible={!!switchTarget}
+        target={switchTarget}
+        saving={savingCurrency}
+        onClose={() => setSwitchTarget(null)}
+        onConfirm={(code) => confirmCurrency(code)}
+      />
 
       <BottomSheet
         visible={languageModal}

@@ -2,6 +2,8 @@ import express from 'express';
 import Contact from '../models/Contact.js';
 import { auth } from '../middleware/auth.js';
 import { phoneKey } from '../lib/phone.js';
+import User from '../models/User.js';
+import { normalizeCurrency } from '../lib/fx.js';
 
 const router = express.Router();
 
@@ -47,6 +49,7 @@ function mapContactListItem(c) {
     purpose: String(lastOutflow?.note || '').trim(),
     openedOn: firstOutflow?.date || c.createdAt,
     dueDate,
+    currency: c.currency || '',
     isOverdue: Boolean(isOverdue),
     loanCount: Math.max(outflows.length, !c.isSettled && balance > 0 ? 1 : 0),
     updatedAt: c.updatedAt,
@@ -84,6 +87,7 @@ function mapContactReport(contact) {
     phone: contact.phone || '',
     direction,
     balance: contact.balance,
+    currency: contact.currency || '',
     dueDate: contact.dueDate || null,
     entries,
     summary: {
@@ -160,7 +164,7 @@ router.get('/', async (req, res, next) => {
 
     const contacts = await Contact.find(filter)
       .select(
-        'name nameUr phone phoneKey direction isSettled dueDate entries.type entries.amount entries.note entries.date updatedAt createdAt'
+        'name nameUr phone phoneKey direction isSettled dueDate currency entries.type entries.amount entries.note entries.date updatedAt createdAt'
       )
       .sort({ updatedAt: -1 })
       .lean();
@@ -187,7 +191,7 @@ router.get('/', async (req, res, next) => {
 
 router.post('/', async (req, res, next) => {
   try {
-    const { name, nameUr, phone, direction, amount, note, dueDate } = req.body;
+    const { name, nameUr, phone, direction, amount, note, dueDate, currency } = req.body;
     if (!name || !direction) {
       return res.status(400).json({ message: 'Name and direction are required' });
     }
@@ -235,7 +239,9 @@ router.post('/', async (req, res, next) => {
       return res.status(200).json(existing);
     }
 
+    const userDoc = await User.findById(req.userId).select('currency').lean();
     const contact = await Contact.create({
+      currency: normalizeCurrency(currency) || normalizeCurrency(userDoc?.currency, 'PKR'),
       user: req.userId,
       name,
       nameUr: nameUr || '',

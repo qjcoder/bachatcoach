@@ -16,7 +16,7 @@ import api from '@/lib/api';
 import { AppText } from '@/components/AppText';
 import { EmptyState } from '@/components/EmptyState';
 import { RTLRow } from '@/components/RTLRow';
-import { useFormatPKR, formatTransactionDate } from '@/lib/format';
+import { useFormatPKR, useFormatOwn, formatTransactionDate } from '@/lib/format';
 import { getCategoryLabel } from '@/lib/category';
 import { getContactName } from '@/lib/contact';
 import { usePageChrome } from '@/hooks/usePageChrome';
@@ -27,6 +27,7 @@ type SearchTxn = {
   id: string;
   type: 'expense' | 'income' | 'savings';
   amount: number;
+  currency?: string;
   category?: string;
   customCategory?: string;
   note?: string;
@@ -41,6 +42,7 @@ type SearchContact = {
   phone?: string;
   direction: 'i_lent' | 'i_borrowed';
   balance: number;
+  currency?: string;
 };
 
 type SearchEntry = {
@@ -50,6 +52,7 @@ type SearchEntry = {
   direction: 'i_lent' | 'i_borrowed';
   type: string;
   amount: number;
+  currency?: string;
   note?: string;
   date: string;
 };
@@ -64,6 +67,7 @@ export default function SearchScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const formatPKR = useFormatPKR();
+  const formatOwn = useFormatOwn();
   const { bg, card, border, text, muted, field } = usePageChrome();
 
   const [query, setQuery] = useState('');
@@ -214,7 +218,7 @@ export default function SearchScreen() {
                   ) : null}
                 </View>
                 <AppText variant="bodySemibold" color={tint}>
-                  {formatPKR(c.balance)}
+                  {formatOwn(c.balance, c.currency)}
                 </AppText>
               </Pressable>
             );
@@ -242,7 +246,7 @@ export default function SearchScreen() {
                   </AppText>
                 </View>
                 <AppText variant="bodySemibold" color={tint}>
-                  {formatPKR(e.amount)}
+                  {formatOwn(e.amount, e.currency)}
                 </AppText>
               </Pressable>
             );
@@ -275,7 +279,7 @@ export default function SearchScreen() {
                 </AppText>
               </View>
               <AppText variant="bodySemibold" color={color}>
-                {formatPKR(txn.amount)}
+                {formatPKR(txn.amount, txn.currency)}
               </AppText>
             </Pressable>
           );

@@ -171,13 +171,3 @@ export function bankInitials(name: string) {
   if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
   return cleaned.slice(0, 2).toUpperCase() || 'BK';
 }
-
-/** Prefer clearbit mark; fall back to Google favicon. */
-export function bankLogoCandidates(name: string): string[] {
-  const brand = getBankBrand(name);
-  if (!brand?.domain) return [];
-  return [
-    `https://logo.clearbit.com/${brand.domain}`,
-    `https://www.google.com/s2/favicons?domain=${brand.domain}&sz=128`,
-  ];
-}

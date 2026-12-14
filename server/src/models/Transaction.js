@@ -31,6 +31,8 @@ const transactionSchema = new mongoose.Schema(
     bankAccount: { type: mongoose.Schema.Types.ObjectId, ref: 'BankAccount', default: null },
     /** Snapshot of account name at save time (survives rename/delete). */
     bankAccountName: { type: String, trim: true, default: '' },
+    /** ISO currency the amount was entered in. Empty on legacy rows (= the user's currency when stamped). */
+    currency: { type: String, trim: true, uppercase: true, default: '', maxlength: 3 },
     note: { type: String, trim: true, default: '' },
     tags: { type: [String], default: [] },
     customCategory: { type: String, trim: true, default: '' },

@@ -2,6 +2,14 @@ import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/context/AuthContext';
 import { getCurrency } from '@/constants/currencies';
 import { localeForLanguage, normalizeLanguage } from '@/lib/language';
+import { useFx } from '@/context/FxContext';
+
+/** Whole units for big amounts; up to 2 decimals for small ones so converted values (e.g. $3.61) stay accurate. */
+function fractionDigitsFor(amount: number) {
+  const abs = Math.abs(amount);
+  if (abs >= 1000) return 0;
+  return Math.abs(abs - Math.round(abs)) < 0.005 ? 0 : 2;
+}
 
 export function formatMoney(amount: number, currencyCode = 'PKR', locale?: string) {
   const lang = normalizeLanguage(locale);
@@ -10,7 +18,8 @@ export function formatMoney(amount: number, currencyCode = 'PKR', locale?: strin
     return new Intl.NumberFormat(intlLocale, {
       style: 'currency',
       currency: currencyCode,
-      maximumFractionDigits: 0,
+      minimumFractionDigits: fractionDigitsFor(amount),
+      maximumFractionDigits: fractionDigitsFor(amount),
     }).format(amount);
   } catch {
     const { symbol } = getCurrency(currencyCode);
@@ -53,11 +62,26 @@ export function formatPercent(value: number) {
   return `${value}%`;
 }
 
+/**
+ * Formats in the user's display currency. Pass `from` (the currency a stored amount was
+ * entered in) to convert it with live rates first; omit it for amounts already in display currency.
+ */
 export function useFormatMoney() {
   const { i18n } = useTranslation();
   const { user } = useAuth();
+  const { convert } = useFx();
   const code = user?.currency || 'PKR';
-  return (amount: number) => formatMoney(amount, code, i18n.language);
+  return (amount: number, from?: string) =>
+    formatMoney(from ? convert(amount, from, code) : amount, code, i18n.language);
+}
+
+/** Formats in the item's own currency (no conversion) — for loans/goals, where payments are entered in that currency. */
+export function useFormatOwn() {
+  const { i18n } = useTranslation();
+  const { user } = useAuth();
+  const fallback = user?.currency || 'PKR';
+  return (amount: number, currency?: string) =>
+    formatMoney(amount, (currency || fallback).toUpperCase(), i18n.language);
 }
 
 /** Kept for compatibility — uses the user's selected currency */

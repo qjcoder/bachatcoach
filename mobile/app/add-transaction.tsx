@@ -37,7 +37,11 @@ import { useAuth } from '@/context/AuthContext';
 import { getCurrency } from '@/constants/currencies';
 import { useGoogleDriveConnect } from '@/lib/googleAuth';
 import { uploadReceiptToDrive } from '@/lib/googleDrive';
-import { formatAmount, formatCompactAmount, formatTransactionTime } from '@/lib/format';
+import { formatAmount, formatCompactAmount, formatMoney, formatTransactionTime } from '@/lib/format';
+import { useFx } from '@/context/FxContext';
+import { CurrencyPickerSheet } from '@/components/CurrencyPickerSheet';
+import { CategorySheet, type CustomCategory } from '@/components/CategorySheet';
+import { BankAccountSheet, type BankAccountRow } from '@/components/BankAccountSheet';
 import { localeForLanguage, scriptLanguage } from '@/lib/language';
 import { currentMonthSummaryParams } from '@/lib/transactionPeriod';
 import { usePageChrome } from '@/hooks/usePageChrome';
@@ -97,23 +101,24 @@ function firstParam(value?: string | string[]) {
   return Array.isArray(value) ? value[0] : value;
 }
 
-type BankAccountRow = { _id: string; name: string; balance?: number };
-
 function parseBankAccountsPayload(data: unknown): {
   accounts: BankAccountRow[];
   cashBalance: number;
+  totalBalance: number;
 } {
   if (Array.isArray(data)) {
-    return { accounts: data as BankAccountRow[], cashBalance: 0 };
+    return { accounts: data as BankAccountRow[], cashBalance: 0, totalBalance: 0 };
   }
   if (data && typeof data === 'object') {
-    const obj = data as { accounts?: BankAccountRow[]; cashBalance?: number };
+    const obj = data as { accounts?: BankAccountRow[]; cashBalance?: number; totalBalance?: number };
+    const accounts = Array.isArray(obj.accounts) ? obj.accounts : [];
     return {
-      accounts: Array.isArray(obj.accounts) ? obj.accounts : [],
+      accounts,
       cashBalance: Number(obj.cashBalance) || 0,
+      totalBalance: Number(obj.totalBalance) || 0,
     };
   }
-  return { accounts: [], cashBalance: 0 };
+  return { accounts: [], cashBalance: 0, totalBalance: 0 };
 }
 
 type TxnType = 'expense' | 'income' | 'savings';
@@ -152,6 +157,7 @@ export default function AddTransactionScreen() {
     amount?: string;
     category?: string;
     customCategory?: string;
+    currency?: string;
     paymentMethod?: string;
     note?: string;
     tags?: string;
@@ -233,6 +239,16 @@ export default function AddTransactionScreen() {
   const [cashBalance, setCashBalance] = useState(0);
   const [categorySpend, setCategorySpend] = useState<Record<string, number>>({});
   const [bankAccountId, setBankAccountId] = useState(firstParam(params.bankAccount) || '');
+  const { convert, rate } = useFx();
+  const [txnCurrency, setTxnCurrency] = useState(
+    (firstParam(params.currency) || user?.currency || 'PKR').toUpperCase()
+  );
+  const [currencyOpen, setCurrencyOpen] = useState(false);
+  const [customCats, setCustomCats] = useState<CustomCategory[]>([]);
+  const [catSheetOpen, setCatSheetOpen] = useState(false);
+  const [bankFormOpen, setBankFormOpen] = useState(false);
+  const [cashOnlyTotal, setCashOnlyTotal] = useState(0);
+  const [banksTotal, setBanksTotal] = useState(0);
 
   const handleReceiptDenied = useCallback(
     (reason: 'permission' | 'settings') => {
@@ -405,7 +421,22 @@ export default function AddTransactionScreen() {
     const parsed = parseBankAccountsPayload(banksRes.data);
     setBankAccounts(parsed.accounts);
     setCashBalance(parsed.cashBalance);
+    setCashOnlyTotal(parsed.cashBalance);
+    setBanksTotal(parsed.totalBalance - parsed.cashBalance);
   }, [i18n.language, isIncome]);
+
+  const loadCustomCategories = useCallback(async () => {
+    try {
+      const { data } = await api.get('/categories');
+      setCustomCats(Array.isArray(data) ? (data as CustomCategory[]) : []);
+    } catch {
+      /* built-in categories still work */
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCustomCategories();
+  }, [loadCustomCategories]);
 
   useEffect(() => {
     let cancelled = false;
@@ -451,6 +482,7 @@ export default function AddTransactionScreen() {
         else setPaymentMethod('cash');
         if (data.bankAccount) setBankAccountId(String(data.bankAccount));
         else setBankAccountId('');
+        if (data.currency) setTxnCurrency(String(data.currency).toUpperCase());
         setNote(data.note || '');
         setRecurringMonthly(Boolean(data.recurringMonthly));
         if (data.date) setTxnDate(new Date(data.date));
@@ -469,11 +501,102 @@ export default function AddTransactionScreen() {
     };
   }, [editingId, params.amount, router, showAlert, t]);
 
+  const selectedBankColor = bankAccounts.find((a) => a._id === bankAccountId)?.color || undefined;
   const selectedBankName =
     bankAccounts.find((a) => a._id === bankAccountId)?.name ||
     firstParam(params.bankAccountName) ||
     '';
   const subtypeConfig = getCategorySubtypeConfig(category);
+
+  const userCurrency = (user?.currency || 'PKR').toUpperCase();
+  const txnCur = getCurrency(txnCurrency);
+  const convRate = rate(txnCurrency, userCurrency);
+  const showConversion = txnCurrency !== userCurrency && (Number(amount) || 0) > 0 && convRate != null;
+  const convertedAmount = convert(Number(amount) || 0, txnCurrency, userCurrency);
+
+  const chooseBank = (account: BankAccountRow) => {
+    setPaymentMethod('bank');
+    setBankAccountId(account._id);
+    if (account.currency) setTxnCurrency(account.currency.toUpperCase());
+  };
+  const chooseCash = () => {
+    setPaymentMethod('cash');
+    setBankAccountId('');
+    setTxnCurrency(userCurrency);
+  };
+
+  const kindName: 'expense' | 'income' = isIncome ? 'income' : 'expense';
+  const baseCats = categories.filter((c) => !isOtherCategory(c));
+  const otherCat = categories.find((c) => isOtherCategory(c));
+  const customOfKind = customCats.filter((c) => c.kind === kindName);
+  const customTiles = useMemo(() => {
+    const list: Array<CustomCategory & { temp?: boolean }> = [...customOfKind];
+    const current = customCategory.trim();
+    if (
+      isOtherCategory(category) &&
+      current &&
+      !list.some((c) => c.name.trim().toLowerCase() === current.toLowerCase())
+    ) {
+      // e.g. editing an older entry whose custom name was never saved as a category
+      list.push({ _id: `tmp:${current}`, kind: kindName, name: current, icon: 'pricetag', color: accent, temp: true });
+    }
+    return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customCats, customCategory, category, kindName, accent]);
+
+  const pickCustom = (c: CustomCategory) => {
+    Keyboard.dismiss();
+    setCategory(isIncome ? 'other_income' : 'other');
+    setCustomCategory(c.name);
+    setSubtypeOther(false);
+  };
+
+  const removeCustom = (c: CustomCategory) => {
+    if (c._id.startsWith('tmp:')) return;
+    showConfirm({
+      title: t('categorySheet.deleteTitle', { defaultValue: 'Delete category?' }),
+      message: t('categorySheet.deleteMsg', {
+        name: c.name,
+        defaultValue: `Remove “${c.name}”? Past entries keep their category name.`,
+      }),
+      confirmLabel: t('common.delete'),
+      cancelLabel: t('common.cancel'),
+      tone: 'error',
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await api.delete(`/categories/${c._id}`);
+          setCustomCats((prev) => prev.filter((x) => x._id !== c._id));
+          if (isOtherCategory(category) && customCategory.trim().toLowerCase() === c.name.toLowerCase()) {
+            setCategory(categories[0]);
+            setCustomCategory('');
+          }
+        } catch {
+          showAlert({ title: t('common.error'), message: t('expenses.deleteFailed'), tone: 'error' });
+        }
+      },
+    });
+  };
+
+  const NewAccountRow = () => (
+    <Pressable
+      onPress={addBankFlow}
+      style={[styles.payRow, { borderColor: `${accent}66`, borderStyle: 'dashed' }]}>
+      <View style={[styles.newAccountIcon, { backgroundColor: `${accent}22` }]}>
+        <Ionicons name="add" size={18} color={accent} />
+      </View>
+      <AppText variant="bodySemibold" color={accent} style={{ flex: 1 }}>
+        {t('banks.add')}
+      </AppText>
+    </Pressable>
+  );
+
+  const addBankFlow = () => {
+    setPayOpen(false);
+    setBankOpen(false);
+    setIncomeDestOpen(false);
+    setBankFormOpen(true);
+  };
 
   const displayAmount = amount
     ? formatAmount(Number(amount) || 0, i18n.language)
@@ -581,6 +704,8 @@ export default function AddTransactionScreen() {
       if (bankAccounts.length) {
         if (isIncome) setIncomeDestOpen(true);
         else setBankOpen(true);
+      } else {
+        setBankFormOpen(true);
       }
       return;
     }
@@ -604,6 +729,7 @@ export default function AddTransactionScreen() {
       const payload = {
         type,
         amount: Number(amount),
+        currency: txnCurrency,
         category: isSavings ? 'savings' : category,
         customCategory: isSavings
           ? ''
@@ -739,9 +865,20 @@ export default function AddTransactionScreen() {
               />
             </View>
             <View style={styles.amountValueRow}>
-              <AppText variant="h3" color="rgba(255,255,255,0.7)" style={styles.currencySym}>
-                {currency.symbol}
-              </AppText>
+              <Pressable
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setCurrencyOpen(true);
+                }}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={t('banks.currency', { defaultValue: 'Currency' })}
+                style={styles.currencyChip}>
+                <AppText variant="captionBold" color={onBrand}>
+                  {txnCur.code}
+                </AppText>
+                <Ionicons name="chevron-down" size={12} color={onBrand} />
+              </Pressable>
               <AppText
                 variant="h1"
                 color={onBrand}
@@ -753,6 +890,15 @@ export default function AddTransactionScreen() {
               <View style={[styles.caret, { backgroundColor: onBrand }]} />
             </View>
           </RTLRow>
+          {showConversion ? (
+            <View style={styles.convertRow}>
+              <Ionicons name="swap-horizontal" size={13} color="rgba(255,255,255,0.85)" />
+              <AppText variant="caption" color="rgba(255,255,255,0.92)" numberOfLines={1} style={{ flex: 1 }}>
+                ≈ {formatMoney(convertedAmount, userCurrency, i18n.language)} · 1 {txnCurrency} ={' '}
+                {(convRate ?? 0) >= 100 ? Math.round(convRate ?? 0) : (convRate ?? 0).toFixed(3)} {userCurrency}
+              </AppText>
+            </View>
+          ) : null}
           {isSavings ? (
             <View style={styles.savingsTrack}>
               <View
@@ -783,11 +929,13 @@ export default function AddTransactionScreen() {
             style={[styles.amountMini, { backgroundColor: card, borderColor: `${accent}40` }]}
             gap={8}>
             <AppText variant="captionBold" color={accent}>
-              {currency.symbol} {displayAmount}
+              {txnCur.symbol} {displayAmount}
             </AppText>
             {!isSavings ? (
               <AppText variant="caption" color={muted} numberOfLines={1} style={{ flex: 1 }}>
-                {t(`categoriesShort.${category}`, { defaultValue: t(`categories.${category}`) })}
+                {isOtherCategory(category) && customCategory.trim()
+                  ? customCategory.trim()
+                  : t(`categoriesShort.${category}`, { defaultValue: t(`categories.${category}`) })}
                 {' · '}
                 {dateLabel}
               </AppText>
@@ -804,7 +952,7 @@ export default function AddTransactionScreen() {
           <View style={styles.catBlock}>
             {!keyboardOpen ? (
             <View style={styles.catGrid}>
-              {categories.map((cat) => {
+              {baseCats.map((cat) => {
                 const selected = category === cat;
                 const color = CATEGORY_COLORS[cat] || accent;
                 const spent = categorySpend[cat] || 0;
@@ -853,6 +1001,66 @@ export default function AddTransactionScreen() {
                   </Pressable>
                 );
               })}
+
+              {customTiles.map((c) => {
+                const selected =
+                  isOtherCategory(category) &&
+                  customCategory.trim().toLowerCase() === c.name.trim().toLowerCase();
+                return (
+                  <Pressable
+                    key={c._id}
+                    onPress={() => pickCustom(c)}
+                    onLongPress={() => removeCustom(c)}
+                    style={[
+                      styles.catCell,
+                      {
+                        width: CAT_SIZE,
+                        borderColor: selected ? accent : 'transparent',
+                        backgroundColor: selected ? `${accent}18` : field,
+                      },
+                    ]}>
+                    {selected ? (
+                      <View style={[styles.checkBadge, { backgroundColor: accent }]}>
+                        <Ionicons name="checkmark" size={8} color={onBrand} />
+                      </View>
+                    ) : null}
+                    <View style={[styles.catIcon, { backgroundColor: `${c.color}28` }]}>
+                      <Ionicons
+                        name={(c.icon as keyof typeof Ionicons.glyphMap) in Ionicons.glyphMap ? (c.icon as keyof typeof Ionicons.glyphMap) : 'pricetag'}
+                        size={17}
+                        color={c.color}
+                      />
+                    </View>
+                    <AppText variant="captionBold" color={text} align="center" numberOfLines={1} style={styles.catLabel}>
+                      {c.name}
+                    </AppText>
+                    <View style={[styles.catBarTrack, { backgroundColor: `${c.color}22` }]} />
+                  </Pressable>
+                );
+              })}
+
+              {otherCat ? (
+                <Pressable
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setCatSheetOpen(true);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('categorySheet.title', { defaultValue: 'New category' })}
+                  style={[
+                    styles.catCell,
+                    styles.catCellNew,
+                    { width: CAT_SIZE, borderColor: `${accent}66`, backgroundColor: 'transparent' },
+                  ]}>
+                  <View style={[styles.catIcon, { backgroundColor: `${accent}22` }]}>
+                    <Ionicons name="add" size={20} color={accent} />
+                  </View>
+                  <AppText variant="captionBold" color={accent} align="center" numberOfLines={1} style={styles.catLabel}>
+                    {t(`categoriesShort.${otherCat}`, { defaultValue: t(`categories.${otherCat}`) })}
+                  </AppText>
+                  <View style={[styles.catBarTrack, { backgroundColor: 'transparent' }]} />
+                </Pressable>
+              ) : null}
             </View>
             ) : null}
 
@@ -921,15 +1129,6 @@ export default function AddTransactionScreen() {
               />
             ) : null}
 
-            {isOtherCategory(category) ? (
-              <TextInput
-                style={[styles.customInput, { borderColor: border, backgroundColor: field, color: text }]}
-                value={customCategory}
-                onChangeText={setCustomCategory}
-                placeholder={t('expenses.customCategoryPlaceholder')}
-                placeholderTextColor={muted}
-              />
-            ) : null}
           </View>
         ) : null}
 
@@ -970,7 +1169,7 @@ export default function AddTransactionScreen() {
                 ]}>
                 <View style={[styles.metaIconWrap, { backgroundColor: `${accent}22`, overflow: 'hidden' }]}>
                   {paymentMethod === 'bank' && selectedBankName ? (
-                    <BankLogo name={selectedBankName} size={18} />
+                    <BankLogo name={selectedBankName} size={18} color={selectedBankColor} />
                   ) : paymentMethod === 'cash' ? (
                     <Ionicons name="wallet" size={11} color={accent} />
                   ) : (
@@ -1010,11 +1209,7 @@ export default function AddTransactionScreen() {
                   <Pressable
                     onPress={() => {
                       if (!bankAccounts.length) {
-                        showAlert({
-                          title: t('banks.title'),
-                          message: t('banks.addFirst'),
-                          tone: 'warning',
-                        });
+                        setBankFormOpen(true);
                         return;
                       }
                       setBankOpen(true);
@@ -1025,7 +1220,7 @@ export default function AddTransactionScreen() {
                     ]}>
                     <View style={[styles.metaIconWrap, { backgroundColor: `${accent}22`, overflow: 'hidden' }]}>
                       {selectedBankName ? (
-                        <BankLogo name={selectedBankName} size={18} />
+                        <BankLogo name={selectedBankName} size={18} color={selectedBankColor} />
                       ) : (
                         <Ionicons name="business-outline" size={11} color={accent} />
                       )}
@@ -1230,27 +1425,22 @@ export default function AddTransactionScreen() {
       <BottomSheet visible={payOpen} title={t('expenses.paymentMethod')} onClose={() => setPayOpen(false)}>
           {PAYMENT_METHODS.map((method) => {
             const selected = paymentMethod === method;
-            const methodBalance =
-              method === 'cash'
-                ? cashBalance
-                : bankAccounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
+            const methodBalance = method === 'cash' ? cashOnlyTotal : banksTotal;
             return (
               <Pressable
                 key={method}
                 onPress={() => {
-                  setPaymentMethod(method);
                   setPayOpen(false);
-                  if (method === 'bank') {
-                    if (!bankAccounts.length) {
-                      showAlert({
-                        title: t('banks.title'),
-                        message: t('banks.addFirst'),
-                        tone: 'warning',
-                      });
-                      return;
-                    }
-                    setBankOpen(true);
+                  if (method === 'cash') {
+                    chooseCash();
+                    return;
                   }
+                  setPaymentMethod(method);
+                  if (!bankAccounts.length) {
+                    setBankFormOpen(true);
+                    return;
+                  }
+                  setBankOpen(true);
                 }}
                 style={[
                   styles.payRow,
@@ -1264,7 +1454,7 @@ export default function AddTransactionScreen() {
                   </AppText>
                   <AppText variant="caption" color={muted}>
                     {t('banks.available', { defaultValue: 'Available' })}{' '}
-                    {currency.symbol} {formatAmount(methodBalance, i18n.language)}
+                    {formatMoney(methodBalance, userCurrency, i18n.language)}
                   </AppText>
                 </View>
                 {selected ? <Ionicons name="checkmark-circle" size={18} color={accent} /> : null}
@@ -1281,7 +1471,7 @@ export default function AddTransactionScreen() {
               <Pressable
                 key={account._id}
                 onPress={() => {
-                  setBankAccountId(account._id);
+                  chooseBank(account);
                   setBankOpen(false);
                 }}
                 style={[
@@ -1289,27 +1479,27 @@ export default function AddTransactionScreen() {
                   { borderColor: border },
                   selected && { borderColor: accent, backgroundColor: `${accent}14` },
                 ]}>
-                <BankLogo name={account.name} size={28} />
+                <BankLogo name={account.name} size={28} color={account.color || undefined} />
                 <View style={{ flex: 1 }}>
                   <AppText variant="bodySemibold" color={selected ? text : muted}>
                     {account.name}
                   </AppText>
                   <AppText variant="caption" color={muted}>
                     {t('banks.available', { defaultValue: 'Available' })}{' '}
-                    {currency.symbol} {formatAmount(bal, i18n.language)}
+                    {formatMoney(bal, (account.currency || userCurrency).toUpperCase(), i18n.language)}
                   </AppText>
                 </View>
                 {selected ? <Ionicons name="checkmark-circle" size={18} color={accent} /> : null}
               </Pressable>
             );
           })}
+          <NewAccountRow />
       </BottomSheet>
 
       <BottomSheet visible={incomeDestOpen} title={t('expenses.receivedIn')} onClose={() => setIncomeDestOpen(false)}>
           <Pressable
             onPress={() => {
-              setPaymentMethod('cash');
-              setBankAccountId('');
+              chooseCash();
               setIncomeDestOpen(false);
             }}
             style={[
@@ -1326,16 +1516,12 @@ export default function AddTransactionScreen() {
               </AppText>
               <AppText variant="caption" color={muted}>
                 {t('banks.available', { defaultValue: 'Available' })}{' '}
-                {currency.symbol} {formatAmount(cashBalance, i18n.language)}
+                {formatMoney(cashBalance, userCurrency, i18n.language)}
               </AppText>
             </View>
             {paymentMethod === 'cash' ? <Ionicons name="checkmark-circle" size={18} color={accent} /> : null}
           </Pressable>
-          {bankAccounts.length === 0 ? (
-            <AppText variant="caption" color={muted} style={{ marginTop: 4, marginBottom: 8 }}>
-              {t('banks.addFirst')}
-            </AppText>
-          ) : (
+          {bankAccounts.length === 0 ? null : (
             bankAccounts.map((account) => {
               const selected = paymentMethod === 'bank' && bankAccountId === account._id;
               const bal = Number(account.balance) || 0;
@@ -1343,8 +1529,7 @@ export default function AddTransactionScreen() {
                 <Pressable
                   key={account._id}
                   onPress={() => {
-                    setPaymentMethod('bank');
-                    setBankAccountId(account._id);
+                    chooseBank(account);
                     setIncomeDestOpen(false);
                   }}
                   style={[
@@ -1352,14 +1537,14 @@ export default function AddTransactionScreen() {
                     { borderColor: border },
                     selected && { borderColor: accent, backgroundColor: `${accent}14` },
                   ]}>
-                  <BankLogo name={account.name} size={28} />
+                  <BankLogo name={account.name} size={28} color={account.color || undefined} />
                   <View style={{ flex: 1 }}>
                     <AppText variant="bodySemibold" color={selected ? text : muted}>
                       {account.name}
                     </AppText>
                     <AppText variant="caption" color={muted}>
                       {t('banks.available', { defaultValue: 'Available' })}{' '}
-                      {currency.symbol} {formatAmount(bal, i18n.language)}
+                      {formatMoney(bal, (account.currency || userCurrency).toUpperCase(), i18n.language)}
                     </AppText>
                   </View>
                   {selected ? <Ionicons name="checkmark-circle" size={18} color={accent} /> : null}
@@ -1367,7 +1552,42 @@ export default function AddTransactionScreen() {
               );
             })
           )}
+          <NewAccountRow />
       </BottomSheet>
+
+      <CurrencyPickerSheet
+        visible={currencyOpen}
+        selected={txnCurrency}
+        title={t('banks.currency', { defaultValue: 'Currency' })}
+        onClose={() => setCurrencyOpen(false)}
+        onSelect={(code) => {
+          setTxnCurrency(code);
+          setCurrencyOpen(false);
+        }}
+      />
+
+      <CategorySheet
+        visible={catSheetOpen}
+        kind={kindName}
+        accent={accent}
+        existing={customCats}
+        onClose={() => setCatSheetOpen(false)}
+        onCreated={(cat) => {
+          setCustomCats((prev) => (prev.some((c) => c._id === cat._id) ? prev : [...prev, cat]));
+          pickCustom(cat);
+          setCatSheetOpen(false);
+        }}
+      />
+
+      <BankAccountSheet
+        visible={bankFormOpen}
+        onClose={() => setBankFormOpen(false)}
+        onSaved={(account) => {
+          setBankFormOpen(false);
+          chooseBank(account);
+          refreshMoneySources(true).catch(() => undefined);
+        }}
+      />
     </View>
   );
 }
@@ -1459,10 +1679,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 8,
+    paddingHorizontal: 9,
     paddingVertical: 5,
+    marginTop: 3,
     borderRadius: Radius.full,
     borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+    backgroundColor: 'rgba(255,255,255,0.16)',
+  },
+  convertRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+    marginBottom: 6,
+    paddingHorizontal: 4,
   },
   amountValueRow: {
     flex: 1,
@@ -1534,6 +1765,8 @@ const styles = StyleSheet.create({
     gap: GRID_GAP,
     marginBottom: 0,
   },
+  catCellNew: { borderStyle: 'dashed' },
+  newAccountIcon: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   catCell: {
     borderWidth: 1.5,
     borderRadius: 12,

@@ -6,6 +6,8 @@ import Transaction from '../models/Transaction.js';
 import Contact from '../models/Contact.js';
 import Goal from '../models/Goal.js';
 import BankAccount from '../models/BankAccount.js';
+import Category from '../models/Category.js';
+import { normalizeCurrency } from '../lib/fx.js';
 import { phoneKey } from '../lib/phone.js';
 
 const router = express.Router();
@@ -25,11 +27,12 @@ router.get('/export', async (req, res, next) => {
     const user = await User.findById(req.userId);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    const [transactions, contacts, goals, bankAccounts] = await Promise.all([
+    const [transactions, contacts, goals, bankAccounts, categories] = await Promise.all([
       Transaction.find({ user: userId }).lean(),
       Contact.find({ user: userId }).lean(),
       Goal.find({ user: userId }).lean(),
       BankAccount.find({ user: userId }).lean(),
+      Category.find({ user: userId }).lean(),
     ]);
 
     const strip = (doc) => {
@@ -70,6 +73,7 @@ router.get('/export', async (req, res, next) => {
       }),
       goals: goals.map(strip),
       bankAccounts: bankAccounts.map(strip),
+      categories: categories.map(strip),
     });
   } catch (err) {
     next(err);
@@ -91,6 +95,7 @@ router.post('/restore', async (req, res, next) => {
     await Contact.deleteMany({ user: userId });
     await Goal.deleteMany({ user: userId });
     await BankAccount.deleteMany({ user: userId });
+    await Category.deleteMany({ user: userId });
 
     const txs = (payload.transactions || []).map((t) => {
       const type = ['expense', 'income', 'savings'].includes(t.type)
@@ -104,6 +109,7 @@ router.post('/restore', async (req, res, next) => {
         amount: t.amount,
         category: type === 'savings' ? 'savings' : t.category,
         paymentMethod: t.paymentMethod || 'cash',
+        currency: normalizeCurrency(t.currency),
         bankAccountName: t.bankAccountName || '',
         note: t.note || '',
         customCategory: type === 'savings' ? '' : t.customCategory || '',
@@ -117,6 +123,9 @@ router.post('/restore', async (req, res, next) => {
     const bankAccounts = (payload.bankAccounts || []).map((a) => ({
       user: userId,
       name: String(a.name || '').trim().slice(0, 80),
+      currency: normalizeCurrency(a.currency),
+      color: typeof a.color === 'string' ? a.color : '',
+      openingBalance: Number.isFinite(Number(a.openingBalance)) ? Number(a.openingBalance) : 0,
     })).filter((a) => a.name);
     if (bankAccounts.length) await BankAccount.insertMany(bankAccounts);
 
@@ -126,6 +135,7 @@ router.post('/restore', async (req, res, next) => {
       nameUr: c.nameUr || '',
       phone: c.phone || '',
       phoneKey: phoneKey(c.phone),
+      currency: normalizeCurrency(c.currency),
       direction: c.direction,
       entries: (c.entries || []).map((e) => ({
         type: e.type,
@@ -145,9 +155,21 @@ router.post('/restore', async (req, res, next) => {
       currentAmount: g.currentAmount || 0,
       deadline: g.deadline ? new Date(g.deadline) : undefined,
       icon: g.icon || 'target',
+      currency: normalizeCurrency(g.currency),
       isCompleted: Boolean(g.isCompleted),
     }));
     if (goals.length) await Goal.insertMany(goals);
+
+    const categories = (payload.categories || [])
+      .map((c) => ({
+        user: userId,
+        kind: c.kind === 'income' ? 'income' : 'expense',
+        name: String(c.name || '').trim().slice(0, 40),
+        icon: typeof c.icon === 'string' ? c.icon : 'pricetag',
+        color: typeof c.color === 'string' ? c.color : '#7A7F8C',
+      }))
+      .filter((c) => c.name);
+    if (categories.length) await Category.insertMany(categories, { ordered: false }).catch(() => undefined);
 
     if (payload.user) {
       if (payload.user.language) user.language = payload.user.language;

@@ -19,7 +19,8 @@ import { AreaChart, Sparkline } from '@/components/LineCharts';
 import { UserAvatar } from '@/components/UserAvatar';
 import { BrandLogo } from '@/components/BrandLogo';
 import { SegmentedTabs } from '@/components/SegmentedTabs';
-import { getCategoryLabel } from '@/lib/category';
+import { getCategoryLabel, isOtherCategory } from '@/lib/category';
+import { useCustomCategories } from '@/hooks/useCustomCategories';
 import { Radius, Spacing, TxnKind, TxnKindSoft, categoryTint, InkGradient4 } from '@/constants/theme';
 import { Shadow } from '@/constants/theme';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -30,11 +31,16 @@ import { currentMonthSummaryParams, deviceTimeZone } from '@/lib/transactionPeri
 type HomeScope = 'all' | 'month';
 
 function summaryParams(lang: string, scope: HomeScope) {
-  if (scope === 'all') return { lang, scope: 'all' as const };
-  return { lang, ...currentMonthSummaryParams() };
+  if (scope === 'all') return { lang, scope: 'all' as const, splitCustom: 1 };
+  return { lang, ...currentMonthSummaryParams(), splitCustom: 1 };
 }
 
 const SCREEN_W = Dimensions.get('window').width;
+
+/** Valid Ionicons glyph for a stored icon name, else undefined. */
+function iconFor(name?: string): keyof typeof Ionicons.glyphMap | undefined {
+  return name && name in Ionicons.glyphMap ? (name as keyof typeof Ionicons.glyphMap) : undefined;
+}
 
 const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   food: 'restaurant-outline',
@@ -59,6 +65,7 @@ type RecentTxn = {
   _id: string;
   type: 'expense' | 'income' | 'savings';
   amount: number;
+  currency?: string;
   category?: string;
   customCategory?: string;
   note?: string;
@@ -81,7 +88,7 @@ type DashboardSummary = {
   };
   loans: { totalLent: number; totalBorrowed: number; lentCount?: number };
   motivation: { tip: string; source?: string };
-  categoryBreakdown?: Array<{ _id: string; total: number }>;
+  categoryBreakdown?: Array<{ _id: string; customCategory?: string; total: number }>;
   recentTransactions?: RecentTxn[];
   goals?: Array<{ _id: string }>;
   suggestions?: Array<{
@@ -206,6 +213,7 @@ export default function HomeScreen() {
   const displayName = useUserDisplayName();
   const { user } = useAuth();
   const formatPKR = useFormatPKR();
+  const { find: findCustom } = useCustomCategories();
   const currency = getCurrency(user?.currency || 'PKR');
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -281,13 +289,19 @@ export default function HomeScreen() {
 
   const spendSlices = useMemo(() => {
     const rows = summary?.categoryBreakdown || [];
-    return rows.slice(0, 5).map((row, i) => ({
-      value: row.total,
-      color: categoryTint(row._id, i),
-      id: row._id,
-      total: row.total,
-    }));
-  }, [summary?.categoryBreakdown]);
+    return rows.slice(0, 5).map((row, i) => {
+      const custom = row.customCategory?.trim() || '';
+      const own = custom ? findCustom(custom) : undefined;
+      return {
+        value: row.total,
+        color: own?.color || categoryTint(row._id, i),
+        id: row._id,
+        custom,
+        icon: own?.icon,
+        total: row.total,
+      };
+    });
+  }, [summary?.categoryBreakdown, findCustom]);
 
   const spendTotal = spendSlices.reduce((s, r) => s + r.value, 0);
 
@@ -583,16 +597,18 @@ export default function HomeScreen() {
               spendSlices.map((slice) => {
                 const pct = spendTotal > 0 ? Math.round((slice.value / spendTotal) * 100) : 0;
                 return (
-                  <RTLRow key={slice.id} gap={8} style={styles.legendRow}>
+                  <RTLRow key={`${slice.id}:${slice.custom}`} gap={8} style={styles.legendRow}>
                     <View style={[styles.legendIcon, { backgroundColor: `${slice.color}22` }]}>
                       <Ionicons
-                        name={CATEGORY_ICONS[slice.id] || 'ellipse-outline'}
+                        name={iconFor(slice.icon) || CATEGORY_ICONS[slice.id] || 'ellipse-outline'}
                         size={12}
                         color={slice.color}
                       />
                     </View>
                     <AppText variant="caption" color={muted} style={{ flex: 1 }} numberOfLines={1}>
-                      {t(`categories.${slice.id}`, { defaultValue: slice.id })}
+                      {slice.custom
+                        ? slice.custom
+                        : t(`categories.${slice.id}`, { defaultValue: slice.id })}
                     </AppText>
                     <AppText variant="captionBold" color={text}>
                       {pct}%
@@ -634,7 +650,9 @@ export default function HomeScreen() {
               : getCategoryLabel(txn.category, txn.customCategory, t);
             const icon = isSavings
               ? 'wallet-outline'
-              : CATEGORY_ICONS[txn.category || ''] || 'ellipse-outline';
+              : iconFor(findCustom(isOtherCategory(txn.category) ? txn.customCategory : '')?.icon) ||
+                CATEGORY_ICONS[txn.category || ''] ||
+                'ellipse-outline';
             const tint = moneyKindColor(kind);
             const isLast = index === list.length - 1;
             return (
@@ -655,7 +673,7 @@ export default function HomeScreen() {
                 </View>
                 <AppText variant="bodySemibold" color={tint} numberOfLines={1} style={styles.txnAmount}>
                   {isIncome ? '+' : isSavings ? '→' : '−'}
-                  {formatPKR(txn.amount)}
+                  {formatPKR(txn.amount, txn.currency)}
                 </AppText>
               </RTLRow>
             );

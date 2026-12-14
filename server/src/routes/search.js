@@ -92,10 +92,10 @@ router.get('/', async (req, res, next) => {
       Transaction.find({ user: req.userId, $or: txnOr })
         .sort({ date: -1 })
         .limit(Math.min(limit * 4, 120))
-        .select('type amount category customCategory note date receiptImage bankAccountName tags')
+        .select('type amount currency category customCategory note date receiptImage bankAccountName tags')
         .lean(),
       Contact.find({ user: req.userId, $or: contactOr })
-        .select('name nameUr phone phoneKey direction isSettled dueDate entries')
+        .select('name nameUr phone phoneKey direction isSettled dueDate currency entries')
         .limit(Math.min(limit * 3, 80))
         .lean(),
       wantEntries
@@ -103,7 +103,7 @@ router.get('/', async (req, res, next) => {
             user: req.userId,
             entries: { $elemMatch: entryFilter },
           })
-            .select('name direction entries')
+            .select('name direction currency entries')
             .limit(Math.min(limit * 3, 80))
             .lean()
         : Promise.resolve([]),
@@ -124,6 +124,7 @@ router.get('/', async (req, res, next) => {
           phone: c.phone || '',
           direction: c.direction,
           balance: contactBalance(c),
+          currency: c.currency || '',
           isSettled: Boolean(c.isSettled),
           dueDate: c.dueDate || null,
           _score: phoneHit ? 90 : nameScore,
@@ -159,6 +160,7 @@ router.get('/', async (req, res, next) => {
         id: String(t._id),
         type: t.type,
         amount: t.amount,
+        currency: t.currency || '',
         category: t.category || '',
         customCategory: t.customCategory || '',
         note: t.note || '',
@@ -180,6 +182,7 @@ router.get('/', async (req, res, next) => {
           direction: c.direction,
           type: entry.type,
           amount: entry.amount,
+          currency: c.currency || '',
           note: entry.note || '',
           date: entry.date,
           _score: amountHit ? 95 : scoreText(entry.note, qLower),

@@ -6,6 +6,7 @@ import Goal from '../models/Goal.js';
 import User from '../models/User.js';
 import { auth } from '../middleware/auth.js';
 import { getDailyQuote } from '../data/dailyQuotes.js';
+import { convert, getRates, normalizeCurrency } from '../lib/fx.js';
 
 const router = express.Router();
 
@@ -142,7 +143,7 @@ function entryInRange(entry, start, end, useInclusiveEnd) {
  * Overall → current outstanding.
  * This month → net loan activity in the period only (so Home filter matches income/expenses).
  */
-function loanSummaryForScope(contacts, scopeAll, start, end, useInclusiveEnd) {
+function loanSummaryForScope(contacts, scopeAll, start, end, useInclusiveEnd, conv = (n) => n) {
   let totalLent = 0;
   let totalBorrowed = 0;
   let lentCount = 0;
@@ -150,7 +151,7 @@ function loanSummaryForScope(contacts, scopeAll, start, end, useInclusiveEnd) {
 
   for (const c of contacts || []) {
     if (scopeAll) {
-      const bal = contactBalance(c);
+      const bal = conv(contactBalance(c), c.currency);
       if (bal <= 0) continue;
       if (c.direction === 'i_lent') {
         totalLent += bal;
@@ -175,13 +176,13 @@ function loanSummaryForScope(contacts, scopeAll, start, end, useInclusiveEnd) {
     }
 
     if (c.direction === 'i_lent') {
-      const net = lent - repaid;
+      const net = conv(lent - repaid, c.currency);
       if (net > 0) {
         totalLent += net;
         lentCount += 1;
       }
     } else {
-      const net = received - paidBack;
+      const net = conv(received - paidBack, c.currency);
       if (net > 0) {
         totalBorrowed += net;
         borrowedCount += 1;
@@ -190,6 +191,25 @@ function loanSummaryForScope(contacts, scopeAll, start, end, useInclusiveEnd) {
   }
 
   return { totalLent, totalBorrowed, lentCount, borrowedCount };
+}
+
+/** Build (amount, fromCurrency) → amount in the user's display currency. Missing currency = display currency. */
+function makeConverter(userCurrency, rates) {
+  return (amount, from) => convert(amount, normalizeCurrency(from, userCurrency), userCurrency, rates);
+}
+
+/** Merge {_id, currency} group rows into one converted row per _id (sorted by total desc). */
+function mergeCategoryRows(rows, conv) {
+  const map = new Map();
+  for (const r of rows) {
+    const category = r._id.category ?? null;
+    const custom = r._id.custom || '';
+    const key = `${category ?? ''}\u0000${custom.toLowerCase()}`;
+    const prev = map.get(key) || { _id: category, customCategory: custom || undefined, total: 0 };
+    prev.total += conv(r.total, r._id.currency);
+    map.set(key, prev);
+  }
+  return [...map.values()].sort((a, b) => b.total - a.total);
 }
 
 /** True spending (excludes legacy expense+category savings). */
@@ -202,14 +222,15 @@ function isSavingsTransfer(doc) {
   return doc.type === 'savings' || (doc.type === 'expense' && doc.category === 'savings');
 }
 
-function sumByKind(rows) {
+function sumByKind(rows, conv = (n) => n) {
   let income = 0;
   let expenses = 0;
   let toSavings = 0;
   for (const r of rows) {
-    if (r.type === 'income') income += r.amount;
-    else if (isSavingsTransfer(r)) toSavings += r.amount;
-    else if (isSpendingExpense(r)) expenses += r.amount;
+    const amount = conv(r.amount, r.currency);
+    if (r.type === 'income') income += amount;
+    else if (isSavingsTransfer(r)) toSavings += amount;
+    else if (isSpendingExpense(r)) expenses += amount;
   }
   return { income, expenses, toSavings };
 }
@@ -255,7 +276,19 @@ router.get('/summary', async (req, res, next) => {
           },
         };
 
-    const [txFacet, openContacts, goals, userDoc, recurringTemplates] =
+    // Home asks for custom categories to be listed by their own name instead of one "Other" bucket.
+    const splitCustom = req.query.splitCustom === '1';
+    const customKey = splitCustom
+      ? {
+          $cond: [
+            { $in: ['$category', ['other', 'other_income']] },
+            { $ifNull: ['$customCategory', ''] },
+            '',
+          ],
+        }
+      : '';
+
+    const [txFacet, openContacts, goals, userDoc, fx, recurringTemplates] =
       await Promise.all([
       Transaction.aggregate([
         {
@@ -268,13 +301,13 @@ router.get('/summary', async (req, res, next) => {
           $facet: {
             current: [
               ...(scopeAll ? [] : [{ $match: totalsMatch }]),
-              { $project: { type: 1, category: 1, amount: 1 } },
+              { $project: { type: 1, category: 1, amount: 1, currency: 1 } },
             ],
             previous: scopeAll
               ? [{ $match: { _id: { $exists: false } } }]
               : [
                   { $match: previousDateMatch },
-                  { $project: { type: 1, category: 1, amount: 1 } },
+                  { $project: { type: 1, category: 1, amount: 1, currency: 1 } },
                 ],
             categoryBreakdown: [
               {
@@ -284,8 +317,7 @@ router.get('/summary', async (req, res, next) => {
                   ...totalsMatch,
                 },
               },
-              { $group: { _id: '$category', total: { $sum: '$amount' } } },
-              { $sort: { total: -1 } },
+              { $group: { _id: { category: '$category', custom: customKey, currency: '$currency' }, total: { $sum: '$amount' } } },
             ],
             incomeCategoryBreakdown: [
               {
@@ -294,8 +326,7 @@ router.get('/summary', async (req, res, next) => {
                   ...totalsMatch,
                 },
               },
-              { $group: { _id: '$category', total: { $sum: '$amount' } } },
-              { $sort: { total: -1 } },
+              { $group: { _id: { category: '$category', custom: customKey, currency: '$currency' }, total: { $sum: '$amount' } } },
             ],
             recent: [
               ...(scopeAll ? [] : [{ $match: totalsMatch }]),
@@ -307,6 +338,7 @@ router.get('/summary', async (req, res, next) => {
                   category: 1,
                   customCategory: 1,
                   amount: 1,
+                  currency: 1,
                   note: 1,
                   date: 1,
                 },
@@ -354,12 +386,13 @@ router.get('/summary', async (req, res, next) => {
         // Overall: open balances only. This month: all contacts (activity in range).
         ...(scopeAll ? { isSettled: false } : {}),
       })
-        .select('direction entries isSettled')
+        .select('direction entries isSettled currency')
         .lean(),
       Goal.find({ user: req.userId, isCompleted: false })
-        .select('_id title targetAmount currentAmount isCompleted')
+        .select('_id title targetAmount currentAmount isCompleted currency')
         .lean(),
-      User.findById(req.userId).select('salaryDay').lean(),
+      User.findById(req.userId).select('salaryDay currency').lean(),
+      getRates(),
       Transaction.find({
         user: req.userId,
         recurringMonthly: true,
@@ -371,11 +404,13 @@ router.get('/summary', async (req, res, next) => {
         .lean(),
     ]);
 
+    const userCurrency = normalizeCurrency(userDoc?.currency, 'PKR');
+    const conv = makeConverter(userCurrency, fx.rates);
     const facet = txFacet[0] || {};
-    const current = sumByKind(facet.current || []);
-    const previous = sumByKind(facet.previous || []);
-    const categoryBreakdown = facet.categoryBreakdown || [];
-    const incomeCategoryBreakdown = facet.incomeCategoryBreakdown || [];
+    const current = sumByKind(facet.current || [], conv);
+    const previous = sumByKind(facet.previous || [], conv);
+    const categoryBreakdown = mergeCategoryRows(facet.categoryBreakdown || [], conv);
+    const incomeCategoryBreakdown = mergeCategoryRows(facet.incomeCategoryBreakdown || [], conv);
     const recentTransactions = facet.recent || [];
 
     const { income, expenses, toSavings } = current;
@@ -391,7 +426,7 @@ router.get('/summary', async (req, res, next) => {
       totalBorrowed,
       lentCount,
       borrowedCount,
-    } = loanSummaryForScope(openContacts, scopeAll, start, end, useInclusiveEnd);
+    } = loanSummaryForScope(openContacts, scopeAll, start, end, useInclusiveEnd, conv);
 
     const topCategory = categoryBreakdown[0];
     const savingsOpportunity = topCategory
@@ -400,8 +435,8 @@ router.get('/summary', async (req, res, next) => {
           amount: topCategory.total,
           suggestion:
             lang === 'ur'
-              ? `${topCategory._id} پر سب سے زیادہ خرچ — 10% کم کریں تو ~₨${Math.round(topCategory.total * 0.1)} بچ سکتے ہیں`
-              : `Highest spend on ${topCategory._id} — cut 10% to save ~₨${Math.round(topCategory.total * 0.1)}`,
+              ? `${topCategory._id} پر سب سے زیادہ خرچ — 10% کم کریں تو ~${userCurrency} ${Math.round(topCategory.total * 0.1)} بچ سکتے ہیں`
+              : `Highest spend on ${topCategory._id} — cut 10% to save ~${userCurrency} ${Math.round(topCategory.total * 0.1)}`,
         }
       : null;
 
@@ -454,6 +489,8 @@ router.get('/summary', async (req, res, next) => {
       scope: scopeAll ? 'all' : 'month',
       month,
       year,
+      currency: userCurrency,
+      rates: { updatedAt: fx.updatedAt, source: fx.source },
       income,
       expenses,
       toSavings,
@@ -528,11 +565,18 @@ router.get('/monthly-report', async (req, res, next) => {
             year: { $year: { date: '$date', timezone: tz } },
             type: '$type',
             category: '$category',
+            currency: '$currency',
           },
           total: { $sum: '$amount' },
         },
       },
     ]);
+    const [reportUser, reportFx] = await Promise.all([
+      User.findById(req.userId).select('currency').lean(),
+      getRates(),
+    ]);
+    const reportCurrency = normalizeCurrency(reportUser?.currency, 'PKR');
+    const reportConv = makeConverter(reportCurrency, reportFx.rates);
 
     const months = Array.from({ length: 12 }, (_, i) => {
       const month = i + 1;
@@ -543,7 +587,11 @@ router.get('/monthly-report', async (req, res, next) => {
       let expenses = 0;
       let toSavings = 0;
       for (const r of monthRows) {
-        const doc = { type: r._id.type, category: r._id.category, amount: r.total };
+        const doc = {
+          type: r._id.type,
+          category: r._id.category,
+          amount: reportConv(r.total, r._id.currency),
+        };
         if (doc.type === 'income') income += doc.amount;
         else if (isSavingsTransfer(doc)) toSavings += doc.amount;
         else if (isSpendingExpense(doc)) expenses += doc.amount;
@@ -561,7 +609,7 @@ router.get('/monthly-report', async (req, res, next) => {
       { income: 0, expenses: 0, toSavings: 0, saved: 0 }
     );
 
-    res.json({ year, months, totals });
+    res.json({ year, currency: reportCurrency, months, totals });
   } catch (err) {
     next(err);
   }

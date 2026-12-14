@@ -10,11 +10,15 @@ export async function purgeUserData(userId) {
   const { default: Transaction } = await import('../models/Transaction.js');
   const { default: Contact } = await import('../models/Contact.js');
   const { default: Goal } = await import('../models/Goal.js');
+  const { default: BankAccount } = await import('../models/BankAccount.js');
+  const { default: Category } = await import('../models/Category.js');
 
   await Promise.all([
     Transaction.deleteMany({ user: userId }),
     Contact.deleteMany({ user: userId }),
     Goal.deleteMany({ user: userId }),
+    BankAccount.deleteMany({ user: userId }),
+    Category.deleteMany({ user: userId }),
   ]);
   await User.findByIdAndDelete(userId);
 }

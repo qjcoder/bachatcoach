@@ -15,6 +15,7 @@ LogBox.ignoreLogs([
 
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { DialogProvider } from '@/context/DialogContext';
+import { FxProvider } from '@/context/FxContext';
 import { LockProvider } from '@/context/LockContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { LockGate } from '@/components/LockGate';
@@ -122,6 +123,7 @@ function RootLayoutNav({ headerOptions }: { headerOptions: object }) {
 
   return (
     <AuthProvider>
+      <FxProvider>
       <DialogProvider>
         <LockProvider>
           <LockGate>
@@ -168,6 +170,7 @@ function RootLayoutNav({ headerOptions }: { headerOptions: object }) {
           </LockGate>
         </LockProvider>
       </DialogProvider>
+      </FxProvider>
     </AuthProvider>
   );
 }

@@ -23,6 +23,8 @@ export type LoanPaymentTarget = {
   name: string;
   direction: 'i_lent' | 'i_borrowed';
   balance: number;
+  /** ISO currency the loan is in (defaults to the user's currency). */
+  currency?: string;
 };
 
 type LoanPaymentSheetProps = {
@@ -42,7 +44,7 @@ export function LoanPaymentSheet({
   const { showAlert } = useDialog();
   const { user } = useAuth();
   const { text, muted, border, field } = usePageChrome();
-  const currency = getCurrency(user?.currency);
+  const currency = getCurrency(target?.currency || user?.currency);
 
   const isLent = target?.direction === 'i_lent';
   const accent = isLent ? Brand.primary : Brand.danger;

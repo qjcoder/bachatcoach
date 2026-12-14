@@ -754,11 +754,11 @@
   "banks": {
     "title": "Bank accounts",
     "menuLabel": "Bank accounts",
-    "rowEmpty": "Add bank",
+    "rowEmpty": "Add your first account",
     "rowCount": "{{count}} accounts",
     "countryHint": "{{country}}",
     "empty": "No banks yet",
-    "add": "Add bank",
+    "add": "Add account",
     "pickTitle": "{{country}} banks",
     "search": "Search",
     "searchPlaceholder": "HBL, Meezan…",
@@ -775,11 +775,15 @@
     "addFirst": "Add a bank in Settings first",
     "nameRequired": "Enter a bank account name.",
     "nameHint": "Use any name that helps you recognize the account.",
-    "namePlaceholder": "e.g. HBL Salary",
+    "namePlaceholder": "e.g. Chase Savings, Cash USD, Wise…",
     "saveFailed": "Could not save bank account.",
     "deleteTitle": "Delete bank account?",
     "deleteConfirm": "Remove “{{name}}”? Past transactions keep the account name on record.",
-    "deleteFailed": "Could not delete bank account."
+    "deleteFailed": "Could not delete bank account.",
+    "currency": "Currency",
+    "openingBalance": "Current balance (optional)",
+    "color": "Colour",
+    "balanceInvalid": "Enter a valid opening balance."
   },
   "paymentMethods": {
     "cash": "Cash",
@@ -795,5 +799,24 @@
     "quote3": "A budget tells your money where to go, not where it went.",
     "quote4": "Your future self will thank you for saving today.",
     "quote5": "Cut one unnecessary expense this week and move that to savings."
+  },
+  "categorySheet": {
+    "title": "New category",
+    "name": "Name",
+    "icon": "Icon",
+    "color": "Colour",
+    "preview": "Your category",
+    "create": "Create category",
+    "deleteTitle": "Delete category?",
+    "deleteMsg": "Remove “{{name}}”? Past entries keep their category name."
+  },
+  "fx": {
+    "liveRate": "Live rate",
+    "updated": "Updated {{when}}",
+    "fallback": "Offline rates — approximate",
+    "switchTitle": "Switch to {{code}}?",
+    "switchBody": "Everything is converted at today's rate. Your original amounts are kept — you can switch back any time.",
+    "convertedBalance": "Your total balance becomes",
+    "switch": "Switch currency"
   }
 }

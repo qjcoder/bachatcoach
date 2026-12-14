@@ -10,6 +10,7 @@ const goalSchema = new mongoose.Schema(
     deadline: { type: Date },
     icon: { type: String, default: 'target' },
     isCompleted: { type: Boolean, default: false },
+    currency: { type: String, trim: true, uppercase: true, default: '', maxlength: 3 },
   },
   { timestamps: true }
 );

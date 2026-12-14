@@ -381,6 +381,7 @@ export async function exportLoansSectionPdf(
 
 export type LoanContactReportDetail = LoanContactReport & {
   direction: 'i_lent' | 'i_borrowed';
+  currency?: string;
   dueDate?: string | null;
   summary: {
     totalOutstanding: number;

@@ -13,7 +13,7 @@ import { useFocusEffect } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { Ionicons } from '@expo/vector-icons';
 import api from '@/lib/api';
-import { useFormatPKR, formatTransactionDate, formatTransactionTime } from '@/lib/format';
+import { useFormatOwn, formatTransactionDate, formatTransactionTime } from '@/lib/format';
 import {
   exportLoansContactPdf,
   type LoanContactReportDetail,
@@ -90,7 +90,7 @@ export default function LoanLedgerScreen() {
   const { user } = useAuth();
   const displayName = useUserDisplayName(t('common.appName'));
   const navigation = useNavigation();
-  const formatPKR = useFormatPKR();
+  const formatPKR = useFormatOwn();
   const { bg, card, border, text, muted, soft, field, onBrand, isDark } = usePageChrome();
   const [report, setReport] = useState<LoanContactReportDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -110,7 +110,7 @@ export default function LoanLedgerScreen() {
     setSharing(true);
     try {
       const lang = scriptLanguage(i18n.language) === 'ur' ? 'ur' : 'en';
-      const currency = getCurrency(user?.currency).code;
+      const currency = getCurrency(report.currency || user?.currency).code;
       await exportLoansContactPdf(
         report,
         new Date().toISOString(),
@@ -170,7 +170,7 @@ export default function LoanLedgerScreen() {
     setReminding(true);
     try {
       const lang = scriptLanguage(i18n.language) === 'ur' ? 'ur' : 'en';
-      const currency = getCurrency(user?.currency).code;
+      const currency = getCurrency(report.currency || user?.currency).code;
       const message = buildLoanReminderMessage(
         getContactName(report, i18n.language),
         report.balance,
@@ -335,7 +335,7 @@ export default function LoanLedgerScreen() {
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 style={styles.balance}>
-                {formatPKR(report.balance)}
+                {formatPKR(report.balance, report.currency)}
               </AppText>
             </LinearGradient>
 
@@ -354,7 +354,7 @@ export default function LoanLedgerScreen() {
                     {t('loans.reportTotalGiven')}
                   </AppText>
                   <AppText variant="bodySemibold" color={text} style={styles.statAmount}>
-                    {formatPKR(report.summary.totalGiven)}
+                    {formatPKR(report.summary.totalGiven, report.currency)}
                   </AppText>
                 </View>
                 <View style={[styles.stat, { backgroundColor: field }]}>
@@ -362,7 +362,7 @@ export default function LoanLedgerScreen() {
                     {t('loans.reportTotalReturned')}
                   </AppText>
                   <AppText variant="bodySemibold" color={text} style={styles.statAmount}>
-                    {formatPKR(report.summary.totalReturned)}
+                    {formatPKR(report.summary.totalReturned, report.currency)}
                   </AppText>
                 </View>
               </RTLRow>
@@ -484,6 +484,7 @@ export default function LoanLedgerScreen() {
                 setEditTarget({
                   contactId: report.id,
                   direction: report.direction,
+                  currency: report.currency,
                   entry: item,
                 });
               }}
@@ -530,7 +531,7 @@ export default function LoanLedgerScreen() {
                     </View>
                     <AppText variant="bodySemibold" color={color} style={styles.entryAmount}>
                       {entrySign(item.type, report.direction)}
-                      {formatPKR(item.amount)}
+                      {formatPKR(item.amount, report.currency)}
                     </AppText>
                   </RTLRow>
                 </View>
@@ -549,6 +550,7 @@ export default function LoanLedgerScreen() {
                 name: personName,
                 direction: report.direction,
                 balance: report.balance,
+                currency: report.currency,
               } satisfies LoanPaymentTarget)
             : null
         }

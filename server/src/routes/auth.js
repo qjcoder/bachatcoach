@@ -18,6 +18,11 @@ import {
   purgeUserData,
   resolvePendingDeletion,
 } from '../lib/accountDeletion.js';
+import Transaction from '../models/Transaction.js';
+import BankAccount from '../models/BankAccount.js';
+import Contact from '../models/Contact.js';
+import Goal from '../models/Goal.js';
+import { normalizeCurrency } from '../lib/fx.js';
 
 const router = express.Router();
 const googleClient = new OAuth2Client();
@@ -500,6 +505,28 @@ router.patch('/profile', auth, async (req, res, next) => {
         return res.status(400).json({ message: 'Salary day must be 1–31' });
       }
       updates.salaryDay = day;
+    }
+
+    if (updates.currency) {
+      const next = normalizeCurrency(updates.currency);
+      if (!next) return res.status(400).json({ message: 'Invalid currency' });
+      updates.currency = next;
+    }
+
+    // Switching currency: pin old rows to the currency they were entered in so they get
+    // converted (not just relabelled) when shown in the new currency.
+    const before = updates.currency
+      ? await User.findById(req.userId).select('currency').lean()
+      : null;
+    if (before && normalizeCurrency(before.currency, 'PKR') !== updates.currency) {
+      const old = normalizeCurrency(before.currency, 'PKR');
+      const unstamped = { user: req.userId, $or: [{ currency: '' }, { currency: null }, { currency: { $exists: false } }] };
+      await Promise.all([
+        Transaction.updateMany(unstamped, { $set: { currency: old } }),
+        BankAccount.updateMany(unstamped, { $set: { currency: old } }),
+        Contact.updateMany(unstamped, { $set: { currency: old } }),
+        Goal.updateMany(unstamped, { $set: { currency: old } }),
+      ]);
     }
 
     const user = await User.findByIdAndUpdate(req.userId, updates, { new: true });
