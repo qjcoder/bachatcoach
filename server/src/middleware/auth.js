@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { getJwtSecret } from '../lib/jwtSecret.js';
 
 export const auth = (req, res, next) => {
   const header = req.headers.authorization;
@@ -6,9 +7,16 @@ export const auth = (req, res, next) => {
     return res.status(401).json({ message: 'Unauthorized' });
   }
 
+  let secret;
+  try {
+    secret = getJwtSecret();
+  } catch (err) {
+    return next(err);
+  }
+
   try {
     const token = header.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'dev-secret');
+    const decoded = jwt.verify(token, secret);
     req.userId = decoded.userId;
     next();
   } catch {

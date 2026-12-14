@@ -11,6 +11,7 @@ import EmailOtp, {
 } from '../models/EmailOtp.js';
 import { sendOtpEmail } from '../lib/sendOtpEmail.js';
 import { auth } from '../middleware/auth.js';
+import { getJwtSecret } from '../lib/jwtSecret.js';
 import {
   deletionDueDate,
   purgeExpiredDeletions,
@@ -30,7 +31,7 @@ function normalizeEmail(email) {
 }
 
 const signToken = (userId) =>
-  jwt.sign({ userId }, process.env.JWT_SECRET || 'dev-secret', { expiresIn: '30d' });
+  jwt.sign({ userId }, getJwtSecret(), { expiresIn: '30d' });
 
 function allowedGoogleAudiences() {
   return String(process.env.GOOGLE_CLIENT_IDS || '')

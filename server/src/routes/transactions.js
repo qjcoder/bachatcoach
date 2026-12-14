@@ -79,9 +79,14 @@ router.get('/', async (req, res, next) => {
     if (category) filter.category = category;
 
     if (from && to) {
+      const fromDate = new Date(from);
+      const toDate = new Date(to);
+      if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) {
+        return res.status(400).json({ message: 'Invalid date range' });
+      }
       filter.date = {
-        $gte: new Date(from),
-        $lte: new Date(to),
+        $gte: fromDate,
+        $lte: toDate,
       };
     } else if (month && year) {
       const m = Number(month) - 1;
@@ -97,7 +102,7 @@ router.get('/', async (req, res, next) => {
         'type amount category customCategory paymentMethod bankAccount bankAccountName note tags date receiptImage'
       )
       .sort({ date: -1 })
-      .limit(Number(limit))
+      .limit(Math.min(Math.max(Number(limit) || 50, 1), 2000))
       .lean();
 
     res.json(transactions.map(serializeTxn));
