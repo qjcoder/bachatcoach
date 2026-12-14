@@ -15,14 +15,15 @@ import { AppText } from '@/components/AppText';
 import { DirectionScrollView } from '@/components/DirectionScrollView';
 import { RTLRow } from '@/components/RTLRow';
 import { DonutChart } from '@/components/DonutChart';
-import { RingProgress } from '@/components/RingProgress';
+import { AreaChart, Sparkline } from '@/components/LineCharts';
 import { UserAvatar } from '@/components/UserAvatar';
 import { BrandLogo } from '@/components/BrandLogo';
 import { SegmentedTabs } from '@/components/SegmentedTabs';
 import { getCategoryLabel } from '@/lib/category';
 import { Radius, Spacing, TxnKind, TxnKindSoft, categoryTint, InkGradient4 } from '@/constants/theme';
+import { Shadow } from '@/constants/theme';
 import { LinearGradient } from 'expo-linear-gradient';
-import { TrendChart, type TrendPoint } from '@/components/TrendChart';
+type TrendPoint = { label: string; income: number; expense: number };
 import { resolveMoneyKind, moneyKindColor } from '@/lib/txnKind';
 import { currentMonthSummaryParams, deviceTimeZone } from '@/lib/transactionPeriod';
 
@@ -136,43 +137,51 @@ function MetricTile({
   icon,
   tint,
   ratio,
+  series,
 }: {
   label: string;
   value: string;
   meta: string;
   icon: keyof typeof Ionicons.glyphMap;
   tint: string;
-  /** 0..1 share shown as a thin bar under the value. */
+  /** 0..1 share shown as a thin bar when there is no series. */
   ratio?: number;
+  /** Monthly trend drawn as a sparkline. */
+  series?: number[];
 }) {
   const { card, border, text, muted, field } = usePageChrome();
+  const hasVisual = (series && series.length > 1) || ratio != null;
+  // Tiles without a chart show their note under the value so the label never truncates.
+  const footnote = !hasVisual && meta && meta !== '—';
   return (
-    <View style={[styles.metricTile, { backgroundColor: card, borderColor: border }]}>
+    <View style={[styles.metricTile, Shadow.card, { backgroundColor: card, borderColor: border }]}>
       <RTLRow style={styles.metricHead} gap={8}>
-        <View style={[styles.metricIcon, { backgroundColor: field }]}>
-          <Ionicons name={icon} size={14} color={tint} />
+        <View style={[styles.metricIcon, { backgroundColor: tint }]}>
+          <Ionicons name={icon} size={15} color="#FFFFFF" />
         </View>
         <AppText variant="caption" color={muted} numberOfLines={1} style={styles.metricLabel}>
           {label}
         </AppText>
-      </RTLRow>
-      <RTLRow style={styles.metricValueRow} gap={6}>
-        <AppText
-          variant="bodySemibold"
-          color={text}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.75}
-          style={styles.metricValue}>
-          {value}
-        </AppText>
-        {meta && meta !== '—' ? (
-          <AppText variant="captionBold" color={tint} numberOfLines={1} style={styles.metricMeta}>
-            {meta}
-          </AppText>
+        {meta && meta !== '—' && (hasVisual || !footnote) ? (
+          <View style={[styles.metricBadge, { backgroundColor: `${tint}1F` }]}>
+            <AppText variant="captionBold" color={tint} numberOfLines={1}>
+              {meta}
+            </AppText>
+          </View>
         ) : null}
       </RTLRow>
-      {ratio != null ? (
+      <AppText
+        variant="amountSm"
+        color={text}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
+        style={styles.metricValue}>
+        {value}
+      </AppText>
+      {series && series.length > 1 ? (
+        <Sparkline data={series} color={tint} height={30} />
+      ) : ratio != null ? (
         <View style={[styles.ratioTrack, { backgroundColor: field }]}>
           <View
             style={[
@@ -181,6 +190,10 @@ function MetricTile({
             ]}
           />
         </View>
+      ) : footnote ? (
+        <AppText variant="caption" color={muted} numberOfLines={1} style={styles.metricFootnote}>
+          {meta}
+        </AppText>
       ) : (
         <View style={styles.ratioSpacer} />
       )}
@@ -297,6 +310,13 @@ export default function HomeScreen() {
       });
   }, [report, i18n.language]);
 
+  const incomeSeries = useMemo(() => trend.map((p) => p.income), [trend]);
+  const expenseSeries = useMemo(() => trend.map((p) => p.expense), [trend]);
+  const savedSeries = useMemo(() => trend.map((p) => p.income - p.expense), [trend]);
+  const balanceSeries = useMemo(() => {
+    let run = 0;
+    return savedSeries.map((v) => (run += v));
+  }, [savedSeries]);
   const incomeTotal = summary?.income ?? 0;
   const expenseRatio = incomeTotal > 0 ? (summary?.expenses ?? 0) / incomeTotal : 0;
   const savingsRatio = incomeTotal > 0 ? (summary?.toSavings ?? 0) / incomeTotal : 0;
@@ -380,52 +400,70 @@ export default function HomeScreen() {
             <Ionicons name="flag-outline" size={18} color="#F7F6F3" />
           </Pressable>
         </RTLRow>
-        <RTLRow style={styles.heroTop} gap={12}>
-          <View style={styles.heroLeft}>
-            <AppText variant="label" color="rgba(255,255,255,0.62)">
-              {isOverall
-                ? t('dashboard.totalSavedOverall', { defaultValue: 'Total Remaining' })
-                : t('dashboard.savedThisMonth', { defaultValue: 'Remaining This Month' })}
+        <AppText variant="label" color="rgba(255,255,255,0.65)">
+          {isOverall
+            ? t('dashboard.totalSavedOverall', { defaultValue: 'Total Remaining' })
+            : t('dashboard.savedThisMonth', { defaultValue: 'Remaining This Month' })}
+        </AppText>
+        <AppText variant="amountMd" color="#FFFFFF" numberOfLines={1} adjustsFontSizeToFit style={styles.heroAmount}>
+          {formatPKR(saved)}
+        </AppText>
+        <RTLRow gap={8} style={styles.pillRow}>
+          {!isOverall ? (
+            <View style={[styles.deltaPill, { backgroundColor: savedPct >= 0 ? 'rgba(63,182,140,0.22)' : 'rgba(238,127,120,0.22)' }]}>
+              <Ionicons
+                name={savedPct >= 0 ? 'trending-up' : 'trending-down'}
+                size={13}
+                color={savedPct >= 0 ? '#7FE0B8' : '#FFB0AA'}
+              />
+              <AppText variant="captionBold" color={savedPct >= 0 ? '#7FE0B8' : '#FFB0AA'}>
+                {savedPct >= 0 ? '+' : ''}
+                {savedPct}%
+              </AppText>
+            </View>
+          ) : null}
+          <View style={[styles.deltaPill, { backgroundColor: 'rgba(227,185,90,0.2)' }]}>
+            <Ionicons name="leaf" size={12} color={TxnKindSoft.savings} />
+            <AppText variant="captionBold" color={TxnKindSoft.savings}>
+              {summary?.savingsRate ?? 0}% {t('dashboard.savingsRate')}
             </AppText>
-            <AppText variant="amountMd" color="#FFFFFF" numberOfLines={1} adjustsFontSizeToFit style={styles.heroAmount}>
-              {formatPKR(saved)}
-            </AppText>
-            {!isOverall ? (
-              <View style={styles.deltaPill}>
-                <Ionicons
-                  name={savedPct >= 0 ? 'trending-up' : 'trending-down'}
-                  size={12}
-                  color={savedPct >= 0 ? '#9FD0BC' : '#E0A29D'}
-                />
-                <AppText variant="caption" color={savedPct >= 0 ? '#9FD0BC' : '#E0A29D'}>
-                  {savedPct >= 0 ? '+' : ''}
-                  {savedPct}%
-                </AppText>
-              </View>
-            ) : null}
-          </View>
-          <View style={styles.heroRight}>
-            <RingProgress
-              size={92}
-              progress={summary?.savingsRate ?? 0}
-              label={`${summary?.savingsRate ?? 0}%`}
-              subLabel={t('dashboard.savingsRate')}
-              color={TxnKindSoft.savings}
-              trackColor="rgba(255,255,255,0.12)"
-            />
           </View>
         </RTLRow>
-        {trend.length > 1 ? (
+        {balanceSeries.length > 1 ? (
           <View style={styles.trendWrap}>
-            <TrendChart
-              data={trend}
-              height={88}
-              incomeColor="#9FD0BC"
-              expenseColor="#E0A29D"
-              labelColor="rgba(255,255,255,0.5)"
+            <AreaChart
+              data={balanceSeries}
+              labels={trend.map((p) => p.label)}
+              height={132}
+              color="#5BE0B0"
+              labelColor="rgba(255,255,255,0.6)"
+              gridColor="rgba(255,255,255,0.1)"
             />
           </View>
         ) : null}
+        <RTLRow style={styles.heroActions} gap={10}>
+          {(
+            [
+              { type: 'expense', icon: 'arrow-down', label: t('dashboard.addExpense'), tint: '#FFB0AA' },
+              { type: 'income', icon: 'arrow-up', label: t('dashboard.addIncome'), tint: '#7FE0B8' },
+              { type: 'savings', icon: 'wallet', label: t('dashboard.addSavings'), tint: TxnKindSoft.savings },
+            ] as const
+          ).map((a) => (
+            <Pressable
+              key={a.type}
+              onPress={() => router.push({ pathname: '/add-transaction', params: { type: a.type } })}
+              accessibilityRole="button"
+              accessibilityLabel={a.label}
+              style={({ pressed }) => [styles.heroAction, pressed && styles.quickPressed]}>
+              <View style={styles.heroActionIcon}>
+                <Ionicons name={a.icon} size={20} color={a.tint} />
+              </View>
+              <AppText variant="caption" color="rgba(255,255,255,0.85)" numberOfLines={1} style={styles.heroActionLabel}>
+                {a.label}
+              </AppText>
+            </Pressable>
+          ))}
+        </RTLRow>
       </LinearGradient>
 
       {(summary?.suggestions?.length || 0) > 0 ? (
@@ -483,60 +521,6 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
-      {/* Quick Add — immediately under Saved This Month */}
-      <RTLRow style={styles.sectionHead} gap={8}>
-        <AppText variant="h3" color={text} style={{ flex: 1 }}>
-          {t('dashboard.quickAdd')}
-        </AppText>
-        <Pressable onPress={() => router.push('/(tabs)/expenses')} hitSlop={8}>
-          <RTLRow gap={4}>
-            <AppText variant="captionBold" color={muted}>
-              {t('dashboard.seeAll')}
-            </AppText>
-            <Ionicons name="chevron-forward" size={14} color={muted} />
-          </RTLRow>
-        </Pressable>
-      </RTLRow>
-
-      <RTLRow style={styles.quickRow} gap={8}>
-        <Pressable
-          style={({ pressed }) => [styles.quickItem, pressed && styles.quickPressed]}
-          onPress={() => router.push({ pathname: '/add-transaction', params: { type: 'expense' } })}
-          accessibilityRole="button"
-          accessibilityLabel={t('dashboard.addExpense')}>
-          <View style={[styles.quickCircle, { backgroundColor: card, borderColor: border }]}>
-            <Ionicons name="remove-circle-outline" size={24} color={TxnKind.expense} />
-          </View>
-          <AppText variant="caption" color={muted} numberOfLines={1} style={styles.quickLabel}>
-            {t('dashboard.addExpense')}
-          </AppText>
-        </Pressable>
-        <Pressable
-          style={({ pressed }) => [styles.quickItem, pressed && styles.quickPressed]}
-          onPress={() => router.push({ pathname: '/add-transaction', params: { type: 'income' } })}
-          accessibilityRole="button"
-          accessibilityLabel={t('dashboard.addIncome')}>
-          <View style={[styles.quickCircle, { backgroundColor: card, borderColor: border }]}>
-            <Ionicons name="add-circle-outline" size={24} color={TxnKind.income} />
-          </View>
-          <AppText variant="caption" color={muted} numberOfLines={1} style={styles.quickLabel}>
-            {t('dashboard.addIncome')}
-          </AppText>
-        </Pressable>
-        <Pressable
-          style={({ pressed }) => [styles.quickItem, pressed && styles.quickPressed]}
-          onPress={() => router.push({ pathname: '/add-transaction', params: { type: 'savings' } })}
-          accessibilityRole="button"
-          accessibilityLabel={t('dashboard.addSavings')}>
-          <View style={[styles.quickCircle, { backgroundColor: card, borderColor: border }]}>
-            <Ionicons name="wallet-outline" size={24} color={TxnKind.savings} />
-          </View>
-          <AppText variant="caption" color={muted} numberOfLines={1} style={styles.quickLabel}>
-            {t('dashboard.addSavings')}
-          </AppText>
-        </Pressable>
-      </RTLRow>
-
       {/* 2x2 metrics */}
       <View style={styles.metricGrid}>
         <MetricTile
@@ -546,6 +530,7 @@ export default function HomeScreen() {
           icon="arrow-up"
           tint={TxnKind.income}
           ratio={incomeTotal > 0 ? 1 : 0}
+          series={incomeSeries}
         />
         <MetricTile
           label={t('dashboard.expenses')}
@@ -554,6 +539,7 @@ export default function HomeScreen() {
           icon="arrow-down"
           tint={TxnKind.expense}
           ratio={expenseRatio}
+          series={expenseSeries}
         />
         <MetricTile
           label={t('dashboard.savings')}
@@ -562,6 +548,7 @@ export default function HomeScreen() {
           icon="wallet"
           tint={TxnKind.savings}
           ratio={savingsRatio}
+          series={savedSeries}
         />
         <MetricTile
           label={t('dashboard.totalLent')}
@@ -573,7 +560,7 @@ export default function HomeScreen() {
       </View>
 
       {/* Monthly spending — full width: donut + legend */}
-      <View style={[styles.panel, { backgroundColor: card, borderColor: border }]}>
+      <View style={[styles.panel, Shadow.card, { backgroundColor: card, borderColor: border }]}>
         <AppText variant="bodySemibold" color={text} style={styles.panelTitle}>
           {isOverall
             ? t('dashboard.spendingOverall', { defaultValue: 'Spending' })
@@ -597,7 +584,13 @@ export default function HomeScreen() {
                 const pct = spendTotal > 0 ? Math.round((slice.value / spendTotal) * 100) : 0;
                 return (
                   <RTLRow key={slice.id} gap={8} style={styles.legendRow}>
-                    <View style={[styles.legendDot, { backgroundColor: slice.color }]} />
+                    <View style={[styles.legendIcon, { backgroundColor: `${slice.color}22` }]}>
+                      <Ionicons
+                        name={CATEGORY_ICONS[slice.id] || 'ellipse-outline'}
+                        size={12}
+                        color={slice.color}
+                      />
+                    </View>
                     <AppText variant="caption" color={muted} style={{ flex: 1 }} numberOfLines={1}>
                       {t(`categories.${slice.id}`, { defaultValue: slice.id })}
                     </AppText>
@@ -613,10 +606,20 @@ export default function HomeScreen() {
       </View>
 
       {/* Recent transactions — full width for readable titles */}
-      <View style={[styles.panel, { backgroundColor: card, borderColor: border }]}>
-        <AppText variant="bodySemibold" color={text} style={styles.panelTitle}>
-          {t('dashboard.recentTransactions')}
-        </AppText>
+      <View style={[styles.panel, Shadow.card, { backgroundColor: card, borderColor: border }]}>
+        <RTLRow style={styles.panelHead} gap={8}>
+          <AppText variant="bodySemibold" color={text} style={{ flex: 1 }}>
+            {t('dashboard.recentTransactions')}
+          </AppText>
+          <Pressable onPress={() => router.push('/(tabs)/expenses')} hitSlop={8}>
+            <RTLRow gap={2}>
+              <AppText variant="captionBold" color={muted}>
+                {t('dashboard.seeAll')}
+              </AppText>
+              <Ionicons name="chevron-forward" size={14} color={muted} />
+            </RTLRow>
+          </Pressable>
+        </RTLRow>
         {(summary?.recentTransactions || []).length === 0 ? (
           <AppText variant="caption" color={muted}>
             {t('dashboard.noRecent')}
@@ -639,23 +642,21 @@ export default function HomeScreen() {
                 key={txn._id}
                 style={[styles.txnRow, { borderBottomColor: border }, isLast && styles.txnRowLast]}
                 gap={10}>
-                <View style={[styles.txnIcon, { backgroundColor: `${tint}22` }]}>
-                  <Ionicons name={icon} size={15} color={tint} />
+                <View style={[styles.txnIcon, { backgroundColor: `${tint}1F` }]}>
+                  <Ionicons name={icon} size={18} color={tint} />
                 </View>
                 <View style={styles.txnBody}>
-                  <AppText variant="captionBold" color={text} numberOfLines={1}>
+                  <AppText variant="bodySemibold" color={text} numberOfLines={1}>
                     {title}
-                  </AppText>
-                </View>
-                <View style={styles.txnRight}>
-                  <AppText variant="captionBold" color={tint} numberOfLines={1} style={styles.txnAmount}>
-                    {isIncome ? '+' : isSavings ? '→' : '−'}
-                    {formatPKR(txn.amount)}
                   </AppText>
                   <AppText variant="caption" color={muted} numberOfLines={1} style={styles.txnDate}>
                     {formatShortDate(txn.date, i18n.language)}
                   </AppText>
                 </View>
+                <AppText variant="bodySemibold" color={tint} numberOfLines={1} style={styles.txnAmount}>
+                  {isIncome ? '+' : isSavings ? '→' : '−'}
+                  {formatPKR(txn.amount)}
+                </AppText>
               </RTLRow>
             );
           })
@@ -716,12 +717,14 @@ const styles = StyleSheet.create({
   },
   hero: {
     marginHorizontal: Spacing.md,
-    borderRadius: 28,
-    padding: 18,
+    borderRadius: 30,
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 18,
     marginBottom: 16,
     overflow: 'hidden',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.10)',
+    borderColor: 'rgba(255,255,255,0.14)',
   },
   heroGlowA: {
     position: 'absolute',
@@ -732,7 +735,21 @@ const styles = StyleSheet.create({
     top: -90,
     right: -60,
   },
-  trendWrap: { marginTop: 6 },
+  trendWrap: { marginTop: 14, marginHorizontal: -4 },
+  pillRow: { marginTop: 10, flexWrap: 'wrap' },
+  heroActions: { marginTop: 14 },
+  heroAction: { flex: 1, alignItems: 'center', gap: 6 },
+  heroActionIcon: {
+    width: '100%',
+    height: 52,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.13)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroActionLabel: { fontWeight: '600' },
   goalCircle: {
     width: 52,
     height: 52,
@@ -741,8 +758,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  ratioSpacer: { height: 14 },
-  ratioTrack: { height: 4, borderRadius: 2, marginTop: 10, overflow: 'hidden' },
+  ratioSpacer: { height: 30 },
+  metricFootnote: { height: 30, lineHeight: 30 },
+  ratioTrack: { height: 4, borderRadius: 2, marginTop: 13, marginBottom: 13, overflow: 'hidden' },
   ratioFill: { height: 4, borderRadius: 2 },
   quickItem: { flex: 1, alignItems: 'center', gap: 8 },
   quickCircle: {
@@ -763,16 +781,15 @@ const styles = StyleSheet.create({
     gap: 10,
     width: 110,
   },
-  heroAmount: { marginTop: 6, marginBottom: 10 },
+  heroAmount: { marginTop: 4, fontSize: 46, lineHeight: 54, fontWeight: '800', letterSpacing: -1.2 },
   deltaPill: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: Radius.full,
-    backgroundColor: 'rgba(255,255,255,0.10)',
   },
   heroNote: { marginTop: 12, alignItems: 'flex-start' },
   goalBtn: {
@@ -799,20 +816,21 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   metricTile: {
-    width: (SCREEN_W - Spacing.md * 2 - 8) / 2,
-    borderRadius: Radius.lg,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderWidth: 1,
+    width: (SCREEN_W - Spacing.md * 2 - 10) / 2,
+    borderRadius: 22,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    borderWidth: StyleSheet.hairlineWidth,
   },
+  metricBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: Radius.full },
   metricHead: {
     marginBottom: 6,
     alignItems: 'center',
   },
   metricIcon: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -822,7 +840,7 @@ const styles = StyleSheet.create({
     alignItems: 'baseline',
     justifyContent: 'space-between',
   },
-  metricValue: { flex: 1, minWidth: 0 },
+  metricValue: { marginTop: 8, marginBottom: 8 },
   metricMeta: { flexShrink: 0 },
   sectionHead: {
     paddingHorizontal: Spacing.md,
@@ -857,15 +875,17 @@ const styles = StyleSheet.create({
   },
   panel: {
     marginHorizontal: Spacing.md,
-    borderRadius: Radius.lg,
-    padding: 14,
-    borderWidth: 1,
-    marginBottom: 10,
+    borderRadius: 24,
+    padding: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginBottom: 12,
   },
   panelTitle: { marginBottom: 12 },
+  panelHead: { alignItems: 'center', marginBottom: 12 },
+  legendIcon: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   txnRow: {
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   txnRowLast: {
@@ -873,17 +893,17 @@ const styles = StyleSheet.create({
     paddingBottom: 0,
   },
   txnIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
+    width: 42,
+    height: 42,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
   txnBody: { flex: 1, minWidth: 0 },
   txnRight: { alignItems: 'flex-end', flexShrink: 0, maxWidth: '42%' },
-  txnAmount: { textAlign: 'right' },
-  txnDate: { marginTop: 2, fontSize: 10 },
+  txnAmount: { textAlign: 'right', flexShrink: 0, maxWidth: '42%' },
+  txnDate: { marginTop: 2 },
   spendBody: { alignItems: 'center' },
   legend: { flex: 1, minWidth: 0, gap: 8 },
   legendRow: { alignItems: 'center' },
