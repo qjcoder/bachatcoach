@@ -1,12 +1,15 @@
 import { View, StyleSheet } from 'react-native';
-import Svg, { Circle, G } from 'react-native-svg';
+import Svg, { Circle, Defs, G, LinearGradient, Stop } from 'react-native-svg';
 import { AppText } from '@/components/AppText';
+import { useSweep } from '@/hooks/useSweep';
 
 type RingProgressProps = {
   size: number;
   progress: number;
   strokeWidth?: number;
   color?: string;
+  /** Optional gradient end colour for a richer arc. */
+  colorEnd?: string;
   trackColor?: string;
   label: string;
   subLabel: string;
@@ -19,6 +22,7 @@ export function RingProgress({
   progress,
   strokeWidth = 9,
   color = '#34D399',
+  colorEnd,
   trackColor = 'rgba(255,255,255,0.15)',
   label,
   subLabel,
@@ -28,13 +32,21 @@ export function RingProgress({
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.max(0, Math.min(100, progress));
-  const length = (clamped / 100) * circumference;
+  const sweep = useSweep(clamped);
+  const length = (clamped / 100) * circumference * sweep;
+  const gradId = `ring-${size}-${color.replace('#', '')}`;
   const innerPad = strokeWidth + 6;
   const textMaxWidth = size - innerPad * 2;
 
   return (
     <View style={{ width: size, height: size }}>
       <Svg width={size} height={size}>
+        <Defs>
+          <LinearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={color} />
+            <Stop offset="1" stopColor={colorEnd ?? color} />
+          </LinearGradient>
+        </Defs>
         <G rotation={-90} originX={size / 2} originY={size / 2}>
           <Circle
             cx={size / 2}
@@ -48,7 +60,7 @@ export function RingProgress({
             cx={size / 2}
             cy={size / 2}
             r={radius}
-            stroke={color}
+            stroke={`url(#${gradId})`}
             strokeWidth={strokeWidth}
             fill="none"
             strokeDasharray={`${length} ${circumference - length}`}

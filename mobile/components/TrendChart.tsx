@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
+import { useSweep } from '@/hooks/useSweep';
 
 export type TrendPoint = { label: string; income: number; expense: number };
 
@@ -11,6 +12,7 @@ type Props = {
   labelColor: string;
   /** Highlights the last (current) month. */
   highlightLast?: boolean;
+  gridColor?: string;
 };
 
 /**
@@ -24,13 +26,22 @@ export function TrendChart({
   expenseColor,
   labelColor,
   highlightLast = true,
+  gridColor = 'rgba(128,128,128,0.18)',
 }: Props) {
   const max = Math.max(1, ...data.flatMap((d) => [d.income, d.expense]));
   const barArea = height - 16;
-  const h = (v: number) => (v <= 0 ? 3 : Math.max(5, (v / max) * barArea));
+  const sweep = useSweep(data.length + max);
+  const h = (v: number) => (v <= 0 ? 3 : Math.max(5, (v / max) * barArea * sweep));
 
   return (
     <View style={[styles.row, { height }]}>
+      {[1 / 3, 2 / 3, 1].map((f) => (
+        <View
+          key={f}
+          pointerEvents="none"
+          style={[styles.grid, { bottom: 16 + barArea * f - 1, backgroundColor: gridColor }]}
+        />
+      ))}
       {data.map((d, i) => {
         const dim = highlightLast && i !== data.length - 1;
         return (
@@ -53,6 +64,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   col: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
   bars: { flexDirection: 'row', alignItems: 'flex-end', gap: 3 },
-  bar: { width: 7, borderRadius: 4 },
+  bar: { width: 8, borderRadius: 4 },
+  grid: { position: 'absolute', left: 0, right: 0, height: StyleSheet.hairlineWidth },
   label: { marginTop: 4, fontSize: 10 },
 });

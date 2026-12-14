@@ -31,7 +31,7 @@ export function Card({ children, style, variant = 'default', accentColor }: Card
         variant === 'outline' && styles.outline,
         {
           backgroundColor: colors.card,
-          borderColor: variant === 'outline' ? colors.border : 'transparent',
+          borderColor: variant === 'outline' ? colors.border : scheme === 'dark' ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.05)',
         },
         accentColor ? accentBorder(accentColor) : null,
         style,
@@ -270,12 +270,13 @@ export function ListCard({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: Radius.lg,
+    borderRadius: 22,
     padding: Spacing.md,
-    overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  elevated: { ...Shadow.elevated, borderWidth: 0 },
-  soft: { ...Shadow.card, borderWidth: 0 },
+  // No overflow:hidden on shadowed cards — iOS clips the shadow otherwise.
+  elevated: { ...Shadow.elevated },
+  soft: { ...Shadow.card },
   outline: { borderWidth: 1, ...Shadow.card },
   cardHeader: {
     alignItems: 'center',
@@ -295,8 +296,8 @@ const styles = StyleSheet.create({
     minWidth: '45%',
     padding: 14,
     alignSelf: 'stretch',
-    borderRadius: Radius.lg,
-    overflow: 'hidden',
+    borderRadius: 20,
+    ...Shadow.card,
     borderWidth: StyleSheet.hairlineWidth,
   },
   statCardCompact: { minWidth: 0, paddingVertical: 12, paddingHorizontal: 11 },

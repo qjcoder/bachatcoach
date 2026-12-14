@@ -1,4 +1,5 @@
 import { View, StyleSheet } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Brand } from '@/constants/theme';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -25,11 +26,13 @@ export function ProgressBar({ progress, height = 10, color = Brand.primary }: Pr
           flexDirection: 'row',
         },
       ]}>
-      <View
+      <LinearGradient
+        colors={[`${color}AA`, color]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
         style={{
           flex: pct,
           height,
-          backgroundColor: color,
           borderRadius: radius,
         }}
       />

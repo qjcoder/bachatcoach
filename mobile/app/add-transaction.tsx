@@ -26,7 +26,7 @@ import { pickReceiptImage } from '@/components/ReceiptUpload';
 import { RTLRow } from '@/components/RTLRow';
 import { useDialog } from '@/context/DialogContext';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, PAYMENT_METHODS, CategoryTints } from '@/constants/theme';
-import { Brand, Radius, TxnKind, txnKindGradientDeep, InkGradient3 } from '@/constants/theme';
+import { Brand, Radius, TxnKind, txnKindGradientDeep } from '@/constants/theme';
 import {
   isOtherCategory,
   hasCategorySubtypes,
@@ -39,7 +39,6 @@ import { useGoogleDriveConnect } from '@/lib/googleAuth';
 import { uploadReceiptToDrive } from '@/lib/googleDrive';
 import { formatAmount, formatCompactAmount, formatTransactionTime } from '@/lib/format';
 import { localeForLanguage, scriptLanguage } from '@/lib/language';
-import { getDailyQuote } from '@/lib/dailyQuotes';
 import { currentMonthSummaryParams } from '@/lib/transactionPeriod';
 import { usePageChrome } from '@/hooks/usePageChrome';
 import { BankLogo } from '@/components/BankLogo';
@@ -368,10 +367,6 @@ export default function AddTransactionScreen() {
   const titleParts = title.split(' ');
   const titleHead = titleParts.slice(0, -1).join(' ') || 'Add';
   const titleTail = titleParts[titleParts.length - 1] || title;
-  const savingsQuote = useMemo(
-    () => (isSavings ? getDailyQuote(scriptLanguage(i18n.language)) : null),
-    [isSavings, i18n.language]
-  );
 
   useEffect(() => {
     setType(paramType);
@@ -730,20 +725,18 @@ export default function AddTransactionScreen() {
         {/* Amount — compact strip while typing a note */}
         {!keyboardOpen ? (
         <LinearGradient
-          colors={[...InkGradient3]}
+          colors={[gradient[1], gradient[2]]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={[styles.amountCard, { borderColor: `${accent}55`, shadowColor: accent }]}>
+          style={[styles.amountCard, { borderColor: 'rgba(255,255,255,0.18)', shadowColor: accent }]}>
           <View style={styles.amountGlow} />
-          <RTLRow style={styles.amountTop} gap={8}>
-            <View
-              style={[
-                styles.currencyChip,
-                { backgroundColor: 'rgba(255,255,255,0.14)', borderColor: 'rgba(255,255,255,0.22)' },
-              ]}>
-              <AppText variant="captionBold" color={onBrand}>
-                {currency.code}
-              </AppText>
+          <RTLRow style={styles.amountTop} gap={10}>
+            <View style={styles.kindBadge}>
+              <Ionicons
+                name={isSavings ? 'wallet' : isIncome ? 'arrow-up' : 'arrow-down'}
+                size={18}
+                color={onBrand}
+              />
             </View>
             <View style={styles.amountValueRow}>
               <AppText variant="h3" color="rgba(255,255,255,0.7)" style={styles.currencySym}>
@@ -759,8 +752,19 @@ export default function AddTransactionScreen() {
               </AppText>
               <View style={[styles.caret, { backgroundColor: onBrand }]} />
             </View>
-            <Ionicons name="calculator-outline" size={20} color="rgba(255,255,255,0.85)" />
           </RTLRow>
+          {isSavings ? (
+            <View style={styles.savingsTrack}>
+              <View
+                style={[
+                  styles.savingsFill,
+                  {
+                    width: `${monthIncome > 0 ? Math.min(100, Math.round(((Number(amount) || 0) / monthIncome) * 100)) : 0}%`,
+                  },
+                ]}
+              />
+            </View>
+          ) : null}
           <View style={styles.quickRow}>
             {(isSavings ? SAVINGS_PERCENTS : QUICK_AMOUNTS).map((n) => (
               <Pressable
@@ -768,20 +772,11 @@ export default function AddTransactionScreen() {
                 onPress={() => (isSavings ? applyPercent(n) : bumpAmount(n))}
                 style={[styles.quickPill, isSavings && monthIncome <= 0 && styles.quickPillDisabled]}>
                 <AppText variant="label" color={onBrand} style={styles.quickPillText}>
-                  {isSavings ? `${n}%` : `+${n >= 1000 ? `${n / 1000}k` : n}`}
+                  {isSavings ? `${n}%` : `+${formatAmount(n, i18n.language)}`}
                 </AppText>
               </Pressable>
             ))}
           </View>
-          {isSavings ? (
-            <AppText variant="caption" color="rgba(255,255,255,0.72)" align="center" style={styles.savingsHint}>
-              {monthIncome > 0
-                ? t('expenses.basedOnIncome', {
-                    amount: `${currency.symbol} ${formatAmount(monthIncome, i18n.language)}`,
-                  })
-                : t('expenses.noIncomeYet')}
-            </AppText>
-          ) : null}
         </LinearGradient>
         ) : (
           <RTLRow
@@ -812,6 +807,7 @@ export default function AddTransactionScreen() {
                 const selected = category === cat;
                 const color = CATEGORY_COLORS[cat] || accent;
                 const spent = categorySpend[cat] || 0;
+                const maxCategorySpend = Math.max(1, ...Object.values(categorySpend));
                 return (
                   <Pressable
                     key={cat}
@@ -835,7 +831,7 @@ export default function AddTransactionScreen() {
                       </View>
                     ) : null}
                     <View style={[styles.catIcon, { backgroundColor: `${color}28` }]}>
-                      <Ionicons name={CATEGORY_ICONS[cat] || 'ellipse'} size={14} color={color} />
+                      <Ionicons name={CATEGORY_ICONS[cat] || 'ellipse'} size={17} color={color} />
                     </View>
                     <AppText
                       variant="captionBold"
@@ -845,14 +841,14 @@ export default function AddTransactionScreen() {
                       style={styles.catLabel}>
                       {t(`categoriesShort.${cat}`, { defaultValue: t(`categories.${cat}`) })}
                     </AppText>
-                    <AppText
-                      variant="caption"
-                      color={selected ? accent : muted}
-                      align="center"
-                      numberOfLines={1}
-                      style={styles.catSpend}>
-                      {currency.symbol} {formatCompactAmount(spent, i18n.language)}
-                    </AppText>
+                    <View style={[styles.catBarTrack, { backgroundColor: `${color}22` }]}>
+                      <View
+                        style={[
+                          styles.catBarFill,
+                          { backgroundColor: color, width: `${Math.round((spent / maxCategorySpend) * 100)}%` },
+                        ]}
+                      />
+                    </View>
                   </Pressable>
                 );
               })}
@@ -946,9 +942,6 @@ export default function AddTransactionScreen() {
                 <Ionicons name="calendar-outline" size={11} color={accent} />
               </View>
               <View style={styles.metaCopy}>
-                <AppText variant="caption" color={muted} numberOfLines={1} style={styles.metaHint}>
-                  {t('expenses.date')} *
-                </AppText>
                 <AppText variant="captionBold" color={text} numberOfLines={1} style={styles.metaValue}>
                   {dateLabel}
                 </AppText>
@@ -961,9 +954,6 @@ export default function AddTransactionScreen() {
                 <Ionicons name="time-outline" size={11} color={accent} />
               </View>
               <View style={styles.metaCopy}>
-                <AppText variant="caption" color={muted} numberOfLines={1} style={styles.metaHint}>
-                  {t('expenses.time')} *
-                </AppText>
                 <AppText variant="captionBold" color={text} numberOfLines={1} style={styles.metaValue}>
                   {timeLabel}
                 </AppText>
@@ -986,9 +976,6 @@ export default function AddTransactionScreen() {
                   )}
                 </View>
                 <View style={styles.metaCopy}>
-                  <AppText variant="caption" color={muted} numberOfLines={1} style={styles.metaHint}>
-                    {t('expenses.toShort')} *
-                  </AppText>
                   <AppText variant="captionBold" color={text} numberOfLines={1} style={styles.metaValue}>
                     {paymentMethod === 'bank'
                       ? selectedBankName || t('banks.selectShort')
@@ -1010,9 +997,6 @@ export default function AddTransactionScreen() {
                     <Ionicons name={PAYMENT_ICONS[paymentMethod] || 'wallet'} size={11} color={accent} />
                   </View>
                   <View style={styles.metaCopy}>
-                    <AppText variant="caption" color={muted} numberOfLines={1} style={styles.metaHint}>
-                      {isSavings ? t('expenses.fromShort') : t('expenses.payShort')} *
-                    </AppText>
                     <AppText variant="captionBold" color={text} numberOfLines={1} style={styles.metaValue}>
                       {paymentMethod
                         ? t(`paymentMethods.${paymentMethod}`)
@@ -1045,9 +1029,6 @@ export default function AddTransactionScreen() {
                       )}
                     </View>
                     <View style={styles.metaCopy}>
-                      <AppText variant="caption" color={muted} numberOfLines={1} style={styles.metaHint}>
-                        {t('banks.account')} *
-                      </AppText>
                       <AppText variant="captionBold" color={text} numberOfLines={1} style={styles.metaValue}>
                         {selectedBankName || t('banks.selectShort')}
                       </AppText>
@@ -1058,37 +1039,6 @@ export default function AddTransactionScreen() {
             )}
           </RTLRow>
         </View>
-        ) : null}
-
-        {/* Savings tip — compact, no flex fill */}
-        {isSavings && savingsQuote && !keyboardOpen ? (
-          <View style={styles.quoteArea}>
-            <LinearGradient
-              colors={[...InkGradient3]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.quoteCard}>
-              <View style={styles.quoteIcon}>
-                <Ionicons name="sparkles-outline" size={14} color="#F5F5F7" />
-              </View>
-              <AppText variant="captionBold" color="#F5F5F7" style={styles.quoteLabel}>
-                {t('dashboard.motivation')}
-              </AppText>
-              <AppText
-                variant="caption"
-                color="rgba(255,255,255,0.9)"
-                align="center"
-                style={styles.quoteText}
-                numberOfLines={3}>
-                “{savingsQuote.text}”
-              </AppText>
-              {savingsQuote.source ? (
-                <AppText variant="caption" color="rgba(255,255,255,0.45)" align="center" style={styles.quoteSource} numberOfLines={1}>
-                  — {savingsQuote.source}
-                </AppText>
-              ) : null}
-            </LinearGradient>
-          </View>
         ) : null}
 
         {!isSavings ? (
@@ -1141,19 +1091,22 @@ export default function AddTransactionScreen() {
         {!isSavings ? (
           <Pressable
             onPress={() => setRecurringMonthly((v) => !v)}
-            style={[styles.recurringRow, { borderColor: border, backgroundColor: field }]}
+            style={[
+              styles.recurringRow,
+              {
+                borderColor: recurringMonthly ? accent : border,
+                backgroundColor: recurringMonthly ? `${accent}14` : field,
+              },
+            ]}
             accessibilityRole="checkbox"
+            accessibilityLabel={t('expenses.repeatMonthly')}
             accessibilityState={{ checked: recurringMonthly }}>
+            <Ionicons name="repeat" size={18} color={recurringMonthly ? accent : muted} />
+            <AppText variant="bodySemibold" color={recurringMonthly ? text : muted} style={{ flex: 1 }}>
+              {t('expenses.repeatMonthly')}
+            </AppText>
             <View style={[styles.recurringCheck, { borderColor: accent, backgroundColor: recurringMonthly ? accent : 'transparent' }]}>
               {recurringMonthly ? <Ionicons name="checkmark" size={14} color={onBrand} /> : null}
-            </View>
-            <View style={{ flex: 1 }}>
-              <AppText variant="bodySemibold" color={text}>
-                {t('expenses.repeatMonthly')}
-              </AppText>
-              <AppText variant="caption" color={muted}>
-                {t('expenses.repeatMonthlyHint')}
-              </AppText>
             </View>
           </Pressable>
         ) : null}
@@ -1202,9 +1155,7 @@ export default function AddTransactionScreen() {
             ]}
             accessibilityRole="button"
             accessibilityLabel={t('common.cancel')}>
-            <AppText variant="button" color={text}>
-              {t('common.cancel')}
-            </AppText>
+            <Ionicons name="close" size={22} color={text} />
           </Pressable>
           <Pressable
             onPress={save}
@@ -1601,15 +1552,32 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   catIcon: {
-    width: 24,
-    height: 24,
-    borderRadius: 8,
+    width: 32,
+    height: 32,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 2,
   },
   catLabel: { fontSize: 11, lineHeight: 13, width: '100%', fontWeight: '700' },
-  catSpend: { fontSize: 9, lineHeight: 11, width: '100%', marginTop: 1, opacity: 0.9 },
+  catBarTrack: { width: '70%', height: 3, borderRadius: 2, marginTop: 4, overflow: 'hidden' },
+  catBarFill: { height: 3, borderRadius: 2, minWidth: 3 },
+  kindBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  savingsTrack: {
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    marginTop: 8,
+    overflow: 'hidden',
+  },
+  savingsFill: { height: 5, borderRadius: 3, backgroundColor: '#FFFFFF' },
   billChipRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1800,8 +1768,8 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   cancelBtn: {
-    flex: 1,
-    borderRadius: 14,
+    width: 48,
+    borderRadius: 24,
     borderWidth: 1.5,
     paddingVertical: 10,
     alignItems: 'center',
@@ -1809,7 +1777,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   saveBtn: {
-    borderRadius: 14,
+    borderRadius: 24,
     paddingVertical: 10,
     marginBottom: 0,
     alignItems: 'center',

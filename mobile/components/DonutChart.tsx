@@ -2,6 +2,7 @@ import { View, StyleSheet, Text } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
 import { AppText } from '@/components/AppText';
 import { usePageChrome } from '@/hooks/usePageChrome';
+import { useSweep } from '@/hooks/useSweep';
 
 export type DonutSlice = {
   value: number;
@@ -30,6 +31,9 @@ export function DonutChart({
   const circumference = 2 * Math.PI * radius;
   const total = slices.reduce((sum, s) => sum + Math.max(0, s.value), 0) || 1;
   const hole = Math.max(40, size - strokeWidth * 2 - 8);
+  const sweep = useSweep(slices.length + total);
+  const visible = slices.filter((sl) => sl.value > 0).length;
+  const gap = visible > 1 ? strokeWidth * 0.35 + 2 : 0;
   let offset = 0;
 
   return (
@@ -46,10 +50,14 @@ export function DonutChart({
           />
           {slices.map((slice, index) => {
             const portion = Math.max(0, slice.value) / total;
-            const length = circumference * portion;
-            const dashOffset = circumference * offset;
+            const full = circumference * portion;
+            const start = circumference * offset;
             offset += portion;
             if (portion <= 0) return null;
+            // Round-capped arcs with a small gap read as a premium segmented ring.
+            const rounded = visible > 1;
+            const inset = rounded ? gap + strokeWidth : 0;
+            const arc = Math.max(0.01, (full - inset) * sweep);
             return (
               <Circle
                 key={`${slice.color}-${index}`}
@@ -59,9 +67,9 @@ export function DonutChart({
                 stroke={slice.color}
                 strokeWidth={strokeWidth}
                 fill="none"
-                strokeDasharray={`${length} ${circumference - length}`}
-                strokeDashoffset={-dashOffset}
-                strokeLinecap="butt"
+                strokeDasharray={`${arc} ${circumference - arc}`}
+                strokeDashoffset={-(start + inset / 2)}
+                strokeLinecap={rounded ? 'round' : 'butt'}
               />
             );
           })}
