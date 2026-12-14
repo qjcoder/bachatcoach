@@ -346,7 +346,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   modalBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.45)',
   },
   modalSheet: {

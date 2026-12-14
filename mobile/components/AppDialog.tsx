@@ -1,12 +1,12 @@
 import { useEffect } from 'react';
 import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { ModalBackdrop } from '@/components/ModalBackdrop';
 import { useFrostedOverlay } from '@/context/BlurOverlayContext';
-import { Brand, Radius, Shadow, TxnKindSoft } from '@/constants/theme';
+import { Brand, Radius } from '@/constants/theme';
+import { Glass } from '@/components/Glass';
 import { useColors } from '@/components/useColorScheme';
 
 export type AppDialogTone = 'success' | 'error' | 'info' | 'warning';
@@ -85,15 +85,7 @@ export function AppDialog({
     <View style={styles.overlay} pointerEvents="box-none">
       <ModalBackdrop onPress={onClose} />
 
-      <View
-        style={[
-          styles.card,
-          {
-            backgroundColor: colors.card,
-            borderColor: isSuccess ? `${Brand.primary}55` : colors.border,
-          },
-        ]}
-        accessibilityRole="alert">
+      <Glass style={styles.card}>
         <Pressable
           onPress={onClose}
           hitSlop={12}
@@ -105,22 +97,11 @@ export function AppDialog({
 
         <View style={styles.iconBlock}>
           {isSuccess ? (
-            <>
-              <View style={styles.sparkTop}>
-                <View style={[styles.spark, styles.sparkA]} />
-                <View style={[styles.spark, styles.sparkB]} />
-                <View style={[styles.spark, styles.sparkC]} />
-              </View>
-              <View style={styles.successIcon}>
-                <Ionicons name="checkmark" size={32} color="#fff" />
-              </View>
-              <View style={styles.sparkBottom}>
-                <View style={[styles.spark, styles.sparkD]} />
-                <View style={[styles.spark, styles.sparkE]} />
-              </View>
-            </>
+            <View style={[styles.successIcon, { backgroundColor: colors.text }]}>
+              <Ionicons name="checkmark" size={30} color={colors.background} />
+            </View>
           ) : (
-            <View style={[styles.iconWrap, { backgroundColor: `${color}18` }]}>
+            <View style={[styles.iconWrap, { backgroundColor: colors.field }]}>
               <Ionicons name={TONE_ICON[tone]} size={28} color={color} />
             </View>
           )}
@@ -175,15 +156,11 @@ export function AppDialog({
           <Pressable
             onPress={handleConfirm}
             style={({ pressed }) => [styles.donePress, pressed && styles.pressed]}>
-            <LinearGradient
-              colors={[TxnKindSoft.income, Brand.primary]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.doneBtn}>
-              <AppText variant="button" color="#fff">
+            <View style={[styles.doneBtn, { backgroundColor: colors.text }]}>
+              <AppText variant="button" color={colors.background}>
                 {confirmLabel}
               </AppText>
-            </LinearGradient>
+            </View>
           </Pressable>
         ) : (
           <Button
@@ -193,7 +170,7 @@ export function AppDialog({
             style={destructive ? styles.buttonDestructive : styles.button}
           />
         )}
-      </View>
+      </Glass>
     </View>
   );
 }
@@ -210,13 +187,11 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 340,
-    borderRadius: 28,
+    borderRadius: 32,
     paddingHorizontal: 22,
     paddingTop: 26,
     paddingBottom: 20,
     alignItems: 'center',
-    ...Shadow.elevated,
-    borderWidth: 1,
     zIndex: 2,
   },
   closeBtn: {
@@ -245,41 +220,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   successIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: Brand.primary,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: Brand.primary,
-    shadowOpacity: 0.45,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
   },
-  sparkTop: {
-    position: 'absolute',
-    top: 0,
-    width: 90,
-    height: 24,
-  },
-  sparkBottom: {
-    position: 'absolute',
-    bottom: 0,
-    width: 90,
-    height: 20,
-  },
-  spark: {
-    position: 'absolute',
-    backgroundColor: Brand.primary,
-    borderRadius: 2,
-    opacity: 0.85,
-  },
-  sparkA: { width: 3, height: 12, left: 12, top: 2, transform: [{ rotate: '-18deg' }] },
-  sparkB: { width: 3, height: 10, right: 18, top: 0, transform: [{ rotate: '22deg' }] },
-  sparkC: { width: 8, height: 3, right: 8, top: 14 },
-  sparkD: { width: 3, height: 10, left: 16, bottom: 0, transform: [{ rotate: '15deg' }] },
-  sparkE: { width: 7, height: 3, right: 14, bottom: 6 },
   title: {
     textAlign: 'center',
     marginBottom: 8,

@@ -7,7 +7,6 @@ import {
   Platform,
   Dimensions,
   Image,
-  Modal,
   Keyboard,
   ScrollView,
   InteractionManager,
@@ -22,11 +21,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import api from '@/lib/api';
 import { AppText } from '@/components/AppText';
+import { BottomSheet } from '@/components/BottomSheet';
 import { pickReceiptImage } from '@/components/ReceiptUpload';
 import { RTLRow } from '@/components/RTLRow';
 import { useDialog } from '@/context/DialogContext';
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES, PAYMENT_METHODS, CategoryTints } from '@/constants/theme';
-import { Brand, Radius, TxnKind, txnKindGradientDeep } from '@/constants/theme';
+import { Brand, Radius, TxnKind, txnKindGradientDeep, InkGradient3 } from '@/constants/theme';
 import {
   isOtherCategory,
   hasCategorySubtypes,
@@ -730,13 +730,7 @@ export default function AddTransactionScreen() {
         {/* Amount — compact strip while typing a note */}
         {!keyboardOpen ? (
         <LinearGradient
-          colors={
-            isSavings
-              ? ['#3F2E14', '#78350F', '#451A03']
-              : isIncome
-                ? ['#064E3B', '#047857', '#0F766E']
-                : ['#4C0519', '#9F1239', '#BE123C']
-          }
+          colors={[...InkGradient3]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={[styles.amountCard, { borderColor: `${accent}55`, shadowColor: accent }]}>
@@ -1070,14 +1064,14 @@ export default function AddTransactionScreen() {
         {isSavings && savingsQuote && !keyboardOpen ? (
           <View style={styles.quoteArea}>
             <LinearGradient
-              colors={['#3F2E14', '#78350F', '#451A03']}
+              colors={[...InkGradient3]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={styles.quoteCard}>
               <View style={styles.quoteIcon}>
-                <Ionicons name="sparkles" size={14} color="#FDE68A" />
+                <Ionicons name="sparkles-outline" size={14} color="#F5F5F7" />
               </View>
-              <AppText variant="captionBold" color="#FDE68A" style={styles.quoteLabel}>
+              <AppText variant="captionBold" color="#F5F5F7" style={styles.quoteLabel}>
                 {t('dashboard.motivation')}
               </AppText>
               <AppText
@@ -1251,20 +1245,13 @@ export default function AddTransactionScreen() {
       </ScrollView>
 
       {/* Date / time picker */}
-      {pickerMode && Platform.OS === 'ios' ? (
-        <Modal transparent animationType="slide" visible onRequestClose={() => setPickerMode(null)}>
-          <Pressable style={styles.modalBackdrop} onPress={() => setPickerMode(null)} />
-          <View style={[styles.modalSheet, { backgroundColor: card, paddingBottom: insets.bottom + 12 }]}>
-            <RTLRow style={{ justifyContent: 'space-between', marginBottom: 8 }}>
-              <AppText variant="bodySemibold" color={text}>
-                {pickerMode === 'date' ? t('expenses.date') : t('expenses.time')}
-              </AppText>
-              <Pressable onPress={() => setPickerMode(null)} hitSlop={10}>
-                <AppText variant="captionBold" color={accent}>
-                  {t('common.done')}
-                </AppText>
-              </Pressable>
-            </RTLRow>
+      {Platform.OS === 'ios' ? (
+        <BottomSheet
+          visible={pickerMode !== null}
+          title={pickerMode === 'time' ? t('expenses.time') : t('expenses.date')}
+          onClose={() => setPickerMode(null)}
+          scrollable={false}>
+          {pickerMode ? (
             <DateTimePicker
               value={txnDate}
               mode={pickerMode}
@@ -1273,8 +1260,8 @@ export default function AddTransactionScreen() {
               themeVariant={isDark ? 'dark' : 'light'}
               maximumDate={pickerMode === 'date' ? new Date() : undefined}
             />
-          </View>
-        </Modal>
+          ) : null}
+        </BottomSheet>
       ) : null}
       {pickerMode && Platform.OS === 'android' ? (
         <DateTimePicker
@@ -1287,21 +1274,7 @@ export default function AddTransactionScreen() {
       ) : null}
 
       {/* Payment picker */}
-      <Modal transparent animationType="fade" visible={payOpen} onRequestClose={() => setPayOpen(false)}>
-        <Pressable style={styles.modalBackdrop} onPress={() => setPayOpen(false)} />
-        <View style={[styles.paySheet, { backgroundColor: card, borderColor: border, paddingBottom: insets.bottom + 16 }]}>
-          <RTLRow style={styles.sheetHeader} gap={8}>
-            <AppText variant="bodySemibold" color={text} style={{ flex: 1 }}>
-              {t('expenses.paymentMethod')}
-            </AppText>
-            <Pressable
-              onPress={() => setPayOpen(false)}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel={t('common.cancel')}>
-              <Ionicons name="close" size={22} color={muted} />
-            </Pressable>
-          </RTLRow>
+      <BottomSheet visible={payOpen} title={t('expenses.paymentMethod')} onClose={() => setPayOpen(false)}>
           {PAYMENT_METHODS.map((method) => {
             const selected = paymentMethod === method;
             const methodBalance =
@@ -1345,24 +1318,9 @@ export default function AddTransactionScreen() {
               </Pressable>
             );
           })}
-        </View>
-      </Modal>
+      </BottomSheet>
 
-      <Modal transparent animationType="fade" visible={bankOpen} onRequestClose={() => setBankOpen(false)}>
-        <Pressable style={styles.modalBackdrop} onPress={() => setBankOpen(false)} />
-        <View style={[styles.paySheet, { backgroundColor: card, borderColor: border, paddingBottom: insets.bottom + 16 }]}>
-          <RTLRow style={styles.sheetHeader} gap={8}>
-            <AppText variant="bodySemibold" color={text} style={{ flex: 1 }}>
-              {t('banks.select')}
-            </AppText>
-            <Pressable
-              onPress={() => setBankOpen(false)}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel={t('common.cancel')}>
-              <Ionicons name="close" size={22} color={muted} />
-            </Pressable>
-          </RTLRow>
+      <BottomSheet visible={bankOpen} title={t('banks.select')} onClose={() => setBankOpen(false)}>
           {bankAccounts.map((account) => {
             const selected = bankAccountId === account._id;
             const bal = Number(account.balance) || 0;
@@ -1392,28 +1350,9 @@ export default function AddTransactionScreen() {
               </Pressable>
             );
           })}
-        </View>
-      </Modal>
+      </BottomSheet>
 
-      <Modal
-        transparent
-        animationType="fade"
-        visible={incomeDestOpen}
-        onRequestClose={() => setIncomeDestOpen(false)}>
-        <Pressable style={styles.modalBackdrop} onPress={() => setIncomeDestOpen(false)} />
-        <View style={[styles.paySheet, { backgroundColor: card, borderColor: border, paddingBottom: insets.bottom + 16 }]}>
-          <RTLRow style={styles.sheetHeader} gap={8}>
-            <AppText variant="bodySemibold" color={text} style={{ flex: 1 }}>
-              {t('expenses.receivedIn')}
-            </AppText>
-            <Pressable
-              onPress={() => setIncomeDestOpen(false)}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel={t('common.cancel')}>
-              <Ionicons name="close" size={22} color={muted} />
-            </Pressable>
-          </RTLRow>
+      <BottomSheet visible={incomeDestOpen} title={t('expenses.receivedIn')} onClose={() => setIncomeDestOpen(false)}>
           <Pressable
             onPress={() => {
               setPaymentMethod('cash');
@@ -1475,8 +1414,7 @@ export default function AddTransactionScreen() {
               );
             })
           )}
-        </View>
-      </Modal>
+      </BottomSheet>
     </View>
   );
 }
@@ -1757,7 +1695,7 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: '#EF4444',
+    backgroundColor: TxnKind.expense,
     alignItems: 'center',
     justifyContent: 'center',
   },

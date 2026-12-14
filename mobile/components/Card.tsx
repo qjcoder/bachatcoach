@@ -1,13 +1,12 @@
 import { type ReactNode } from 'react';
 import { View, StyleSheet, Pressable, type StyleProp, type ViewStyle } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText } from '@/components/AppText';
 import { RTLRow } from '@/components/RTLRow';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { useDirection } from '@/hooks/useDirection';
-import { Brand, Radius, Shadow, Spacing, TxnKind, TxnKindSoft } from '@/constants/theme';
+import { Brand, Radius, Shadow, Spacing, TxnKind } from '@/constants/theme';
 
 type CardVariant = 'default' | 'elevated' | 'soft' | 'outline';
 
@@ -75,50 +74,34 @@ type StatCardProps = {
   compact?: boolean;
 };
 
-function gradientForAccent(accent: string, dark: boolean): [string, string, ...string[]] {
-  if (accent === Brand.danger) {
-    return dark ? ['#3F1D1D', '#1C1917'] : ['#FFF5F5', '#FFE4E6', '#FFFFFF'];
-  }
-  if (accent === Brand.secondary) {
-    return dark ? ['#3D2E14', '#1C1917'] : ['#FFFBEB', '#FEF3C7', '#FFFFFF'];
-  }
-  return dark ? ['#064E3B', '#0F172A'] : ['#ECFDF5', '#D1FAE5', '#FFFFFF'];
-}
-
-function iconGradientForAccent(accent: string): [string, string] {
-  if (accent === Brand.danger || accent === TxnKind.expense) return [TxnKindSoft.expense, TxnKind.expense];
-  if (accent === Brand.secondary || accent === TxnKind.savings) return [TxnKindSoft.savings, TxnKind.savings];
-  return [TxnKindSoft.income, TxnKind.income];
-}
-
 export function StatCard({ label, value, accent, iconName, compact }: StatCardProps) {
   const scheme = useColorScheme() ?? 'light';
   const dark = scheme === 'dark';
   const colors = Colors[scheme];
   const tint = accent || Brand.primary;
   const { headingBlock, alignStart, isRTL } = useDirection();
-  const wash = gradientForAccent(tint, dark);
-  const iconGrad = iconGradientForAccent(tint);
 
   return (
-    <LinearGradient
-      colors={wash}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
+    <View
       style={[
         styles.statCard,
         compact && styles.statCardCompact,
-        dark ? styles.statCardDark : styles.statCardLight,
-        { alignItems: alignStart, direction: isRTL ? 'rtl' : 'ltr' },
+        {
+          backgroundColor: colors.card,
+          borderColor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
+          alignItems: alignStart,
+          direction: isRTL ? 'rtl' : 'ltr',
+        },
       ]}>
       {iconName ? (
-        <LinearGradient
-          colors={iconGrad}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[styles.statIconWrap, compact && styles.statIconWrapCompact]}>
-          <Ionicons name={iconName} size={compact ? 15 : 18} color="#FFFFFF" />
-        </LinearGradient>
+        <View
+          style={[
+            styles.statIconWrap,
+            compact && styles.statIconWrapCompact,
+            { backgroundColor: colors.field },
+          ]}>
+          <Ionicons name={iconName} size={compact ? 15 : 18} color={tint} />
+        </View>
       ) : null}
       <View style={[styles.statTextCol, { alignItems: alignStart, alignSelf: 'stretch' }]}>
         <AppText
@@ -130,14 +113,14 @@ export function StatCard({ label, value, accent, iconName, compact }: StatCardPr
         </AppText>
         <AppText
           variant={compact ? 'bodySemibold' : 'amountSm'}
-          color={dark ? '#FFFFFF' : tint}
+          color={tint}
           numberOfLines={1}
           adjustsFontSizeToFit
           style={headingBlock}>
           {value}
         </AppText>
       </View>
-    </LinearGradient>
+    </View>
   );
 }
 
@@ -152,60 +135,61 @@ type HeroSavingsCardProps = {
 
 export function HeroSavingsCard({ label, amount, rate, rateLabel, delta, compact }: HeroSavingsCardProps) {
   const { textBlock, contentAlign } = useDirection();
+  const scheme = useColorScheme() ?? 'light';
+  const dark = scheme === 'dark';
+  const colors = Colors[scheme];
 
   return (
-    <LinearGradient
-      colors={['#6EE7B7', '#10B981', '#059669', '#047857']}
-      locations={[0, 0.35, 0.7, 1]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={[styles.hero, compact && styles.heroCompact]}>
-      <View style={styles.heroPattern} pointerEvents="none">
-        <View style={styles.heroCircleA} />
-        <View style={styles.heroCircleB} />
-        <View style={styles.heroShine} />
-      </View>
+    <View
+      style={[
+        styles.hero,
+        compact && styles.heroCompact,
+        {
+          backgroundColor: colors.card,
+          borderColor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
+        },
+      ]}>
       <RTLRow style={styles.heroContent} gap={12}>
         <View style={[styles.heroLeft, contentAlign]}>
-          <AppText variant="label" color="rgba(255,255,255,0.92)" style={[styles.heroLabel, textBlock]}>
+          <AppText variant="label" color={colors.muted} style={[styles.heroLabel, textBlock]}>
             {label}
           </AppText>
           <AppText
             variant={compact ? 'amountMd' : 'amount'}
-            color="#FFFFFF"
+            color={colors.text}
             numberOfLines={1}
             adjustsFontSizeToFit
             style={[styles.heroAmount, textBlock]}>
             {amount}
           </AppText>
         </View>
-        <View style={[styles.rateBadge, compact && styles.rateBadgeCompact]}>
-          <AppText variant={compact ? 'h3' : 'h2'} color="#FFFFFF">
+        <View style={[styles.rateBadge, compact && styles.rateBadgeCompact, { backgroundColor: colors.field }]}>
+          <AppText variant={compact ? 'h3' : 'h2'} color={colors.text}>
             {rate}%
           </AppText>
-          <AppText variant="caption" color="rgba(255,255,255,0.9)" align="center" style={styles.rateLabel}>
+          <AppText variant="caption" color={colors.muted} align="center" style={styles.rateLabel}>
             {rateLabel}
           </AppText>
         </View>
       </RTLRow>
       {delta ? (
         <RTLRow style={[styles.deltaRow, compact && styles.deltaRowCompact]} gap={8}>
-          <View style={styles.deltaChip}>
+          <View style={[styles.deltaChip, { backgroundColor: colors.field }]}>
             <Ionicons
               name={delta.positive ? 'trending-up' : 'trending-down'}
               size={14}
-              color={delta.positive ? '#ECFDF5' : '#FEE2E2'}
+              color={delta.positive ? TxnKind.income : TxnKind.expense}
             />
             <AppText
               variant="caption"
-              color={delta.positive ? '#ECFDF5' : '#FEE2E2'}
+              color={delta.positive ? TxnKind.income : TxnKind.expense}
               style={styles.deltaText}>
               {delta.value}
             </AppText>
           </View>
         </RTLRow>
       ) : null}
-    </LinearGradient>
+    </View>
   );
 }
 
@@ -313,21 +297,9 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     borderRadius: Radius.lg,
     overflow: 'hidden',
+    borderWidth: StyleSheet.hairlineWidth,
   },
   statCardCompact: { minWidth: 0, paddingVertical: 12, paddingHorizontal: 11 },
-  statCardLight: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(15,23,42,0.06)',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.07,
-    shadowRadius: 12,
-    elevation: 3,
-  },
-  statCardDark: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
   statTextCol: { width: '100%' },
   statIconWrap: {
     width: 36,
@@ -350,45 +322,13 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     marginBottom: Spacing.md,
     overflow: 'hidden',
-    shadowColor: '#047857',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.28,
-    shadowRadius: 20,
-    elevation: 8,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   heroCompact: {
     paddingVertical: 18,
     paddingHorizontal: 16,
     marginBottom: 12,
     borderRadius: Radius.lg,
-  },
-  heroPattern: { ...StyleSheet.absoluteFillObject },
-  heroCircleA: {
-    position: 'absolute',
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    top: -50,
-    right: -30,
-  },
-  heroCircleB: {
-    position: 'absolute',
-    width: 110,
-    height: 110,
-    borderRadius: 55,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    bottom: -36,
-    left: -24,
-  },
-  heroShine: {
-    position: 'absolute',
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    top: 20,
-    left: '38%',
   },
   heroContent: {
     justifyContent: 'space-between',
@@ -399,13 +339,10 @@ const styles = StyleSheet.create({
   heroLabel: { marginBottom: 6 },
   heroAmount: { marginTop: 2 },
   rateBadge: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
     borderRadius: Radius.md,
     paddingHorizontal: 14,
     paddingVertical: 10,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.28)',
     minWidth: 72,
   },
   rateBadgeCompact: {
@@ -424,7 +361,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(0,0,0,0.16)',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: Radius.full,

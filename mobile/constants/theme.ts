@@ -3,22 +3,29 @@
  * Do not invent one-off hex for income / expense / savings UI.
  */
 export const TxnKind = {
-  income: '#059669',
-  expense: '#E11D48',
-  savings: '#C9A227',
+  income: '#3E7C66',
+  expense: '#B5524E',
+  savings: '#A38B5B',
 } as const;
 
 export const TxnKindSoft = {
-  income: '#34D399',
-  expense: '#FB7185',
-  savings: '#D4B45A',
+  income: '#6FA390',
+  expense: '#D0847F',
+  savings: '#BFAA7E',
 } as const;
 
 export const TxnKindDeep = {
-  income: '#047857',
-  expense: '#BE123C',
-  savings: '#A8841C',
+  income: '#2F6150',
+  expense: '#93403D',
+  savings: '#82703F',
 } as const;
+
+/** Monochrome ink surface for hero cards (white text sits on it in both themes). */
+export const InkGradient4 = ['#24493F', '#1A352E', '#122620', '#0C1A16'] as const;
+export const InkGradient3 = ['#24493F', '#17302A', '#0C1A16'] as const;
+/** Subtle highlight shapes on ink cards. */
+export const InkWaveA = 'rgba(255,255,255,0.06)';
+export const InkWaveB = 'rgba(255,255,255,0.035)';
 
 export type MoneyKind = keyof typeof TxnKind;
 
@@ -30,16 +37,16 @@ export function txnKindGradientDeep(kind: MoneyKind): [string, string, string] {
   return [TxnKindSoft[kind], TxnKind[kind], TxnKindDeep[kind]];
 }
 
-/** Distinct hues for category donut slices & chips (shared app-wide). */
+/** Muted, low-chroma slices for category donuts & chips (shared app-wide). */
 export const CategoryChartColors = [
-  '#34D399', // mint
-  '#38BDF8', // sky
-  '#FBBF24', // amber
-  '#FB7185', // rose
-  '#A78BFA', // violet
-  '#2DD4BF', // teal
-  '#F97316', // orange
-  '#60A5FA', // blue
+  '#3E7C66', // sage
+  '#6B7A99', // slate blue
+  '#A38B5B', // brass
+  '#B5524E', // brick
+  '#8E7BA3', // dusty violet
+  '#5E9390', // muted teal
+  '#B9825A', // clay
+  '#8E8E93', // graphite
 ] as const;
 
 /** Stable tint per category id — same color on Home, Cashflow, Insights, Add. */
@@ -49,17 +56,17 @@ export const CategoryTints: Record<string, string> = {
   bills: CategoryChartColors[2],
   rent: CategoryChartColors[6],
   shopping: CategoryChartColors[4],
-  health: '#F87171',
-  entertainment: '#818CF8',
+  health: '#C97A76',
+  entertainment: '#8590AE',
   education: CategoryChartColors[0],
   subscriptions: CategoryChartColors[5],
-  personal: '#94A3B8',
-  other: '#94A3B8',
+  personal: '#8E8E93',
+  other: '#8E8E93',
   salary: CategoryChartColors[0],
   freelance: CategoryChartColors[1],
-  gift: '#F472B6',
+  gift: '#C58FA0',
   investment: CategoryChartColors[2],
-  other_income: '#94A3B8',
+  other_income: '#8E8E93',
   savings: TxnKind.savings,
 };
 
@@ -76,7 +83,7 @@ export const Brand = {
   /** App chrome + income */
   primary: TxnKind.income,
   primaryDark: TxnKindDeep.income,
-  primaryDeep: '#065F46',
+  primaryDeep: '#2F6150',
   /** Savings / goals */
   secondary: TxnKind.savings,
   secondarySoft: TxnKindSoft.savings,
@@ -84,11 +91,12 @@ export const Brand = {
   /** Expense + destructive */
   danger: TxnKind.expense,
   success: TxnKindSoft.income,
-  background: '#F1F5F9',
-  card: '#FFFFFF',
-  text: '#0F172A',
-  textMuted: '#64748B',
-  border: '#E2E8F0',
+  // Warm stone: neither stark white nor black — cards read as soft ivory on mid-light stone.
+  background: '#E7E5E0',
+  card: '#F7F6F3',
+  text: '#17171A',
+  textMuted: '#6E6C68',
+  border: '#D9D6CF',
   whatsapp: '#25D366',
 };
 
@@ -110,18 +118,18 @@ export const Spacing = {
 
 export const Shadow = {
   card: {
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1,
   },
   elevated: {
-    shadowColor: '#059669',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    elevation: 5,
+    shadowOpacity: 0.08,
+    shadowRadius: 18,
+    elevation: 3,
   },
 };
 

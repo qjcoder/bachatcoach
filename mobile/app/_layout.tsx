@@ -162,8 +162,6 @@ function RootLayoutNav({ headerOptions }: { headerOptions: object }) {
                 options={{
                   title: t('goals.title'),
                   ...headerOptions,
-                  headerStyle: { backgroundColor: '#78350F' },
-                  headerTintColor: '#FFFFFF',
                 }}
               />
             </Stack>

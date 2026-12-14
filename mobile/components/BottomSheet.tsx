@@ -14,7 +14,7 @@ import { ModalBackdrop } from '@/components/ModalBackdrop';
 import { AppPortal } from '@/context/BlurOverlayContext';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
-import { Radius } from '@/constants/theme';
+import { Glass } from '@/components/Glass';
 
 type BottomSheetProps = {
   visible: boolean;
@@ -60,10 +60,10 @@ export function BottomSheet({
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 16}>
         <ModalBackdrop onPress={onClose} />
-        <View style={[styles.sheet, { backgroundColor: colors.card, paddingBottom: insets.bottom + 12 }]}>
-          <View style={[styles.handle, { backgroundColor: accentColor ?? colors.border }]} />
+        <Glass style={[styles.sheet, { paddingBottom: Math.max(insets.bottom - 8, 0) + 14 }]}>
+          <View style={[styles.handle, { backgroundColor: colors.border }]} />
           <View style={styles.titleRow}>
-            <AppText variant="h2" color={accentColor ?? colors.text} style={styles.title}>
+            <AppText variant="h2" color={colors.text} style={styles.title}>
               {title}
             </AppText>
             <Pressable onPress={onClose} hitSlop={10} style={styles.closeBtn}>
@@ -71,7 +71,7 @@ export function BottomSheet({
             </Pressable>
           </View>
           {body}
-        </View>
+        </Glass>
       </KeyboardAvoidingView>
     </AppPortal>
   );
@@ -83,8 +83,10 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
-    borderTopLeftRadius: Radius.xl,
-    borderTopRightRadius: Radius.xl,
+    // Floating inset sheet (iOS 26 style): uniform radius so native glass renders cleanly.
+    marginHorizontal: 8,
+    marginBottom: 8,
+    borderRadius: 32,
     paddingTop: 10,
     maxHeight: '88%',
     zIndex: 2,

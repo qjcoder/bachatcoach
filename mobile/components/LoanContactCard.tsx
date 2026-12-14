@@ -7,7 +7,7 @@ import { Brand, Radius } from '@/constants/theme';
 import { usePageChrome } from '@/hooks/usePageChrome';
 import { useLayoutScale } from '@/lib/layout';
 
-const AVATAR_COLORS = ['#10B981', '#3B82F6', '#EAB308', '#A78BFA', '#F97316', '#EC4899'] as const;
+const AVATAR_COLORS = ['#3E7C66', '#6B7A99', '#A38B5B', '#8E7BA3', '#B9825A', '#C58FA0'] as const;
 
 export function avatarColorForName(name: string) {
   let hash = 0;
@@ -69,6 +69,7 @@ export const LoanContactCard = memo(function LoanContactCard({
 
   return (
     <View style={[styles.wrap, { borderBottomColor: border }]}>
+      <View style={styles.rowOuter}>
       <Pressable
         onPress={onPress}
         onLongPress={onLongPress}
@@ -109,24 +110,24 @@ export const LoanContactCard = memo(function LoanContactCard({
           <AppText variant="bodySemibold" color={text} numberOfLines={1} style={styles.amount}>
             {amount}
           </AppText>
-          <View style={[styles.badge, { borderColor: `${statusColor}88` }]}>
-            <AppText variant="captionBold" color={statusColor}>
-              {statusLabel}
-            </AppText>
-          </View>
-          <Ionicons name="chevron-forward" size={16} color={muted} style={styles.chevron} />
+          {status !== 'active' ? (
+            <View style={[styles.badge, { borderColor: `${statusColor}88` }]}>
+              <AppText variant="captionBold" color={statusColor}>
+                {statusLabel}
+              </AppText>
+            </View>
+          ) : null}
         </View>
       </Pressable>
-
       {showPayment || showRemind ? (
-        <View style={styles.actions}>
+        <View style={styles.actionsCol}>
           {showPayment ? (
             <LoanActionButton
               label={paymentLabel!}
               icon={status === 'overdue' ? 'alert-circle-outline' : 'cash-outline'}
               onPress={onPaymentPress!}
               tint={tint}
-              variant="outline"
+              iconOnly
             />
           ) : null}
           {showRemind ? (
@@ -135,12 +136,14 @@ export const LoanContactCard = memo(function LoanContactCard({
               icon="logo-whatsapp"
               onPress={onRemindPress!}
               tint={Brand.whatsapp}
-              variant="outline"
               loading={reminding}
+              iconOnly
             />
           ) : null}
         </View>
       ) : null}
+      </View>
+
     </View>
   );
 });
@@ -152,6 +155,8 @@ type LoanActionButtonProps = {
   tint?: string;
   variant?: 'filled' | 'outline';
   loading?: boolean;
+  /** Compact round button (label kept for accessibility). */
+  iconOnly?: boolean;
 };
 
 export function LoanActionButton({
@@ -161,9 +166,28 @@ export function LoanActionButton({
   tint = Brand.primary,
   variant = 'outline',
   loading,
+  iconOnly,
 }: LoanActionButtonProps) {
   const filled = variant === 'filled';
   const { s } = useLayoutScale();
+
+  if (iconOnly) {
+    return (
+      <Pressable
+        onPress={onPress}
+        disabled={loading}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        hitSlop={4}
+        style={[styles.roundBtn, { borderColor: `${tint}45`, backgroundColor: `${tint}14` }]}>
+        {loading ? (
+          <ActivityIndicator size="small" color={tint} />
+        ) : (
+          <Ionicons name={icon} size={s(17)} color={tint} />
+        )}
+      </Pressable>
+    );
+  }
 
   return (
     <Pressable
@@ -226,6 +250,16 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   chevron: { marginTop: 2 },
+  rowOuter: { flexDirection: 'column' },
+  actionsCol: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, paddingBottom: 10, marginTop: -6 },
+  roundBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   actions: {
     flexDirection: 'row',
     gap: 8,

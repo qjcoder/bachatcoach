@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { tabBarInset } from '@/lib/tabBar';
 import { View, StyleSheet, RefreshControl, Pressable, Dimensions } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,9 +20,11 @@ import { UserAvatar } from '@/components/UserAvatar';
 import { BrandLogo } from '@/components/BrandLogo';
 import { SegmentedTabs } from '@/components/SegmentedTabs';
 import { getCategoryLabel } from '@/lib/category';
-import { Brand, Radius, Spacing, TxnKind, TxnKindSoft, TxnKindDeep, txnKindGradient, txnKindGradientDeep, categoryTint } from '@/constants/theme';
+import { Radius, Spacing, TxnKind, TxnKindSoft, categoryTint, InkGradient4 } from '@/constants/theme';
+import { LinearGradient } from 'expo-linear-gradient';
+import { TrendChart, type TrendPoint } from '@/components/TrendChart';
 import { resolveMoneyKind, moneyKindColor } from '@/lib/txnKind';
-import { currentMonthSummaryParams } from '@/lib/transactionPeriod';
+import { currentMonthSummaryParams, deviceTimeZone } from '@/lib/transactionPeriod';
 
 type HomeScope = 'all' | 'month';
 
@@ -132,21 +134,24 @@ function MetricTile({
   value,
   meta,
   icon,
-  colors,
+  tint,
+  ratio,
 }: {
   label: string;
   value: string;
   meta: string;
   icon: keyof typeof Ionicons.glyphMap;
-  colors: [string, string];
+  tint: string;
+  /** 0..1 share shown as a thin bar under the value. */
+  ratio?: number;
 }) {
-  const { card, border, text, muted } = usePageChrome();
+  const { card, border, text, muted, field } = usePageChrome();
   return (
     <View style={[styles.metricTile, { backgroundColor: card, borderColor: border }]}>
       <RTLRow style={styles.metricHead} gap={8}>
-        <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.metricIcon}>
-          <Ionicons name={icon} size={14} color="#FFFFFF" />
-        </LinearGradient>
+        <View style={[styles.metricIcon, { backgroundColor: field }]}>
+          <Ionicons name={icon} size={14} color={tint} />
+        </View>
         <AppText variant="caption" color={muted} numberOfLines={1} style={styles.metricLabel}>
           {label}
         </AppText>
@@ -162,11 +167,23 @@ function MetricTile({
           {value}
         </AppText>
         {meta && meta !== '—' ? (
-          <AppText variant="captionBold" color={colors[0]} numberOfLines={1} style={styles.metricMeta}>
+          <AppText variant="captionBold" color={tint} numberOfLines={1} style={styles.metricMeta}>
             {meta}
           </AppText>
         ) : null}
       </RTLRow>
+      {ratio != null ? (
+        <View style={[styles.ratioTrack, { backgroundColor: field }]}>
+          <View
+            style={[
+              styles.ratioFill,
+              { backgroundColor: tint, width: `${Math.round(Math.max(0, Math.min(1, ratio)) * 100)}%` },
+            ]}
+          />
+        </View>
+      ) : (
+        <View style={styles.ratioSpacer} />
+      )}
     </View>
   );
 }
@@ -185,6 +202,13 @@ export default function HomeScreen() {
     peekApiCache<DashboardSummary>('/dashboard/summary', summaryParams(i18n.language, 'all'))
   );
   const [refreshing, setRefreshing] = useState(false);
+  const reportParams = useMemo(
+    () => ({ year: new Date().getFullYear(), tz: deviceTimeZone() }),
+    []
+  );
+  const [report, setReport] = useState<{ months: { month: number; income: number; expenses: number }[] } | null>(
+    () => peekApiCache('/dashboard/monthly-report', reportParams)
+  );
 
   const load = useCallback(
     async (fresh = false, nextScope: HomeScope = scope) => {
@@ -193,8 +217,15 @@ export default function HomeScreen() {
         headers: fresh ? { 'X-Bypass-Cache': '1' } : undefined,
       });
       setSummary(data);
+      api
+        .get('/dashboard/monthly-report', {
+          params: reportParams,
+          headers: fresh ? { 'X-Bypass-Cache': '1' } : undefined,
+        })
+        .then((res) => setReport(res.data))
+        .catch(() => {});
     },
-    [i18n.language, scope]
+    [i18n.language, scope, reportParams]
   );
 
   useFocusEffect(
@@ -247,11 +278,34 @@ export default function HomeScreen() {
 
   const spendTotal = spendSlices.reduce((s, r) => s + r.value, 0);
 
+  const trend = useMemo<TrendPoint[]>(() => {
+    const months = report?.months || [];
+    const current = new Date().getMonth() + 1;
+    const from = Math.max(1, current - 5);
+    return months
+      .filter((m) => m.month >= from && m.month <= current)
+      .map((m) => {
+        let label = String(m.month);
+        try {
+          label = new Date(2000, m.month - 1, 1).toLocaleDateString(i18n.language || 'en', {
+            month: 'narrow',
+          });
+        } catch {
+          /* keep numeric label */
+        }
+        return { label, income: m.income, expense: m.expenses };
+      });
+  }, [report, i18n.language]);
+
+  const incomeTotal = summary?.income ?? 0;
+  const expenseRatio = incomeTotal > 0 ? (summary?.expenses ?? 0) / incomeTotal : 0;
+  const savingsRatio = incomeTotal > 0 ? (summary?.toSavings ?? 0) / incomeTotal : 0;
+
   return (
     <DirectionScrollView
       style={[styles.root, { backgroundColor: bg }]}
-      contentContainerStyle={{ paddingBottom: 20, paddingTop: insets.top + 8 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Brand.success} />}
+      contentContainerStyle={{ paddingBottom: tabBarInset(insets.bottom), paddingTop: insets.top + 8 }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={muted} />}
       showsVerticalScrollIndicator={false}>
       {/* Top brand row */}
         <RTLRow style={styles.topBar} gap={12}>
@@ -262,12 +316,12 @@ export default function HomeScreen() {
               <AppText variant="h3" color={text}>
                 Bachat
               </AppText>
-              <AppText variant="h3" color={TxnKind.savings}>
+              <AppText variant="h3" color={muted}>
                 Coach
               </AppText>
             </RTLRow>
             <RTLRow gap={5} style={styles.dateInline}>
-              <Ionicons name="calendar-outline" size={12} color={TxnKindSoft.income} />
+              <Ionicons name="calendar-outline" size={12} color={muted} />
               <AppText variant="caption" color={muted} numberOfLines={1}>
                 {formatTodayBadge(i18n.language)}
               </AppText>
@@ -288,7 +342,7 @@ export default function HomeScreen() {
               <UserAvatar name={displayName} avatar={user.avatar} size={36} circular />
             ) : (
               <View style={styles.avatarFallback}>
-                <AppText variant="captionBold" color={TxnKindSoft.income}>
+                <AppText variant="captionBold" color={text}>
                   {initials}
                 </AppText>
               </View>
@@ -297,27 +351,38 @@ export default function HomeScreen() {
         </RTLRow>
       </RTLRow>
 
-      {/* Hero savings */}
+      {/* Hero — deep emerald ink, one big number, one chart */}
       <LinearGradient
-        colors={['#0B3D32', '#0F766E', '#047857', '#064E3B']}
-        locations={[0, 0.35, 0.7, 1]}
+        colors={[...InkGradient4]}
+        locations={[0, 0.4, 0.75, 1]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.hero}>
-        <View style={styles.heroGlowA} />
-        <View style={styles.heroGlowB} />
-        <View style={styles.scopeTabs}>
-          <SegmentedTabs
-            tabs={scopeTabs}
-            active={scope}
-            onChange={onScopeChange}
-            accentColor={TxnKindSoft.income}
-            trackColor="rgba(255,255,255,0.12)"
-          />
-        </View>
+        <View style={styles.heroGlowA} pointerEvents="none" />
+        <RTLRow style={styles.scopeTabs} gap={10}>
+          <View style={{ flex: 1 }}>
+            <SegmentedTabs
+              tabs={scopeTabs}
+              active={scope}
+              onChange={onScopeChange}
+              accentColor="rgba(255,255,255,0.18)"
+              activeTextColor="#FFFFFF"
+              trackColor="rgba(255,255,255,0.07)"
+              inactiveTextColor="rgba(255,255,255,0.6)"
+            />
+          </View>
+          <Pressable
+            onPress={() => router.push('/goals')}
+            hitSlop={8}
+            style={({ pressed }) => [styles.goalCircle, pressed && styles.goalBtnPressed]}
+            accessibilityRole="button"
+            accessibilityLabel={t('dashboard.createGoal')}>
+            <Ionicons name="flag-outline" size={18} color="#F7F6F3" />
+          </Pressable>
+        </RTLRow>
         <RTLRow style={styles.heroTop} gap={12}>
           <View style={styles.heroLeft}>
-            <AppText variant="label" color="rgba(255,255,255,0.8)">
+            <AppText variant="label" color="rgba(255,255,255,0.62)">
               {isOverall
                 ? t('dashboard.totalSavedOverall', { defaultValue: 'Total Remaining' })
                 : t('dashboard.savedThisMonth', { defaultValue: 'Remaining This Month' })}
@@ -325,67 +390,42 @@ export default function HomeScreen() {
             <AppText variant="amountMd" color="#FFFFFF" numberOfLines={1} adjustsFontSizeToFit style={styles.heroAmount}>
               {formatPKR(saved)}
             </AppText>
-            {isOverall ? (
+            {!isOverall ? (
               <View style={styles.deltaPill}>
-                <AppText variant="caption" color="#A7F3D0">
-                  {t('dashboard.allTime', { defaultValue: 'All time' })}
-                </AppText>
-              </View>
-            ) : (
-              <View style={[styles.deltaPill, savedPct < 0 && styles.deltaPillNeg]}>
                 <Ionicons
                   name={savedPct >= 0 ? 'trending-up' : 'trending-down'}
                   size={12}
-                  color={savedPct >= 0 ? '#A7F3D0' : '#FECACA'}
+                  color={savedPct >= 0 ? '#9FD0BC' : '#E0A29D'}
                 />
-                <AppText variant="caption" color={savedPct >= 0 ? '#A7F3D0' : '#FECACA'}>
+                <AppText variant="caption" color={savedPct >= 0 ? '#9FD0BC' : '#E0A29D'}>
                   {savedPct >= 0 ? '+' : ''}
-                  {savedPct}% {t('dashboard.vsLastMonth')}
+                  {savedPct}%
                 </AppText>
               </View>
-            )}
-            <RTLRow gap={6} style={styles.heroNote}>
-              <Ionicons name="information-circle-outline" size={13} color="#A7F3D0" />
-              <AppText variant="caption" color="rgba(255,255,255,0.8)" style={{ flex: 1 }} numberOfLines={3}>
-                {t('dashboard.remainingHint', {
-                  defaultValue:
-                    'Remaining is cash left after expenses. Savings is what you moved aside.',
-                })}
-              </AppText>
-            </RTLRow>
+            ) : null}
           </View>
           <View style={styles.heroRight}>
             <RingProgress
-              size={98}
+              size={92}
               progress={summary?.savingsRate ?? 0}
               label={`${summary?.savingsRate ?? 0}%`}
               subLabel={t('dashboard.savingsRate')}
               color={TxnKindSoft.savings}
+              trackColor="rgba(255,255,255,0.12)"
             />
-            <Pressable
-              onPress={() => router.push('/goals')}
-              style={({ pressed }) => [styles.goalBtn, pressed && styles.goalBtnPressed]}
-              accessibilityRole="button"
-              accessibilityLabel={t('dashboard.createGoal')}>
-              <LinearGradient
-                colors={txnKindGradientDeep('savings')}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.goalBtnInner}>
-                <Ionicons name="flag" size={13} color="#1C1917" />
-                <AppText
-                  variant="captionBold"
-                  color="#1C1917"
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.8}
-                  style={styles.goalBtnText}>
-                  {t('dashboard.createGoal')}
-                </AppText>
-              </LinearGradient>
-            </Pressable>
           </View>
         </RTLRow>
+        {trend.length > 1 ? (
+          <View style={styles.trendWrap}>
+            <TrendChart
+              data={trend}
+              height={88}
+              incomeColor="#9FD0BC"
+              expenseColor="#E0A29D"
+              labelColor="rgba(255,255,255,0.5)"
+            />
+          </View>
+        ) : null}
       </LinearGradient>
 
       {(summary?.suggestions?.length || 0) > 0 ? (
@@ -435,7 +475,7 @@ export default function HomeScreen() {
                   </AppText>
                 ) : null}
               </View>
-              <AppText variant="captionBold" color={TxnKindSoft.income}>
+              <AppText variant="captionBold" color={muted}>
                 {s.kind === 'salary' ? t('dashboard.suggestSalary') : t('dashboard.suggestRecurring')}
               </AppText>
             </Pressable>
@@ -450,68 +490,50 @@ export default function HomeScreen() {
         </AppText>
         <Pressable onPress={() => router.push('/(tabs)/expenses')} hitSlop={8}>
           <RTLRow gap={4}>
-            <AppText variant="captionBold" color={TxnKindSoft.income}>
+            <AppText variant="captionBold" color={muted}>
               {t('dashboard.seeAll')}
             </AppText>
-            <Ionicons name="chevron-forward" size={14} color={TxnKindSoft.income} />
+            <Ionicons name="chevron-forward" size={14} color={muted} />
           </RTLRow>
         </Pressable>
       </RTLRow>
 
       <RTLRow style={styles.quickRow} gap={8}>
         <Pressable
-          style={styles.quickOuter}
-          onPress={() => router.push({ pathname: '/add-transaction', params: { type: 'expense' } })}>
-          <LinearGradient colors={txnKindGradient('expense')} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.quickBtn}>
-            <View style={styles.quickBubble}>
-              <Ionicons name="remove" size={14} color={TxnKind.expense} />
-            </View>
-            <AppText
-              variant="captionBold"
-              color="#FFFFFF"
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.75}
-              style={styles.quickLabel}>
-              {t('dashboard.addExpense')}
-            </AppText>
-          </LinearGradient>
+          style={({ pressed }) => [styles.quickItem, pressed && styles.quickPressed]}
+          onPress={() => router.push({ pathname: '/add-transaction', params: { type: 'expense' } })}
+          accessibilityRole="button"
+          accessibilityLabel={t('dashboard.addExpense')}>
+          <View style={[styles.quickCircle, { backgroundColor: card, borderColor: border }]}>
+            <Ionicons name="remove-circle-outline" size={24} color={TxnKind.expense} />
+          </View>
+          <AppText variant="caption" color={muted} numberOfLines={1} style={styles.quickLabel}>
+            {t('dashboard.addExpense')}
+          </AppText>
         </Pressable>
         <Pressable
-          style={styles.quickOuter}
-          onPress={() => router.push({ pathname: '/add-transaction', params: { type: 'income' } })}>
-          <LinearGradient colors={txnKindGradient('income')} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.quickBtn}>
-            <View style={styles.quickBubble}>
-              <Ionicons name="add" size={14} color={TxnKind.income} />
-            </View>
-            <AppText
-              variant="captionBold"
-              color="#FFFFFF"
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.75}
-              style={styles.quickLabel}>
-              {t('dashboard.addIncome')}
-            </AppText>
-          </LinearGradient>
+          style={({ pressed }) => [styles.quickItem, pressed && styles.quickPressed]}
+          onPress={() => router.push({ pathname: '/add-transaction', params: { type: 'income' } })}
+          accessibilityRole="button"
+          accessibilityLabel={t('dashboard.addIncome')}>
+          <View style={[styles.quickCircle, { backgroundColor: card, borderColor: border }]}>
+            <Ionicons name="add-circle-outline" size={24} color={TxnKind.income} />
+          </View>
+          <AppText variant="caption" color={muted} numberOfLines={1} style={styles.quickLabel}>
+            {t('dashboard.addIncome')}
+          </AppText>
         </Pressable>
         <Pressable
-          style={styles.quickOuter}
-          onPress={() => router.push({ pathname: '/add-transaction', params: { type: 'savings' } })}>
-          <LinearGradient colors={txnKindGradient('savings')} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.quickBtn}>
-            <View style={styles.quickBubble}>
-              <Ionicons name="wallet" size={12} color={TxnKindDeep.savings} />
-            </View>
-            <AppText
-              variant="captionBold"
-              color="#FFFFFF"
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.75}
-              style={styles.quickLabel}>
-              {t('dashboard.addSavings')}
-            </AppText>
-          </LinearGradient>
+          style={({ pressed }) => [styles.quickItem, pressed && styles.quickPressed]}
+          onPress={() => router.push({ pathname: '/add-transaction', params: { type: 'savings' } })}
+          accessibilityRole="button"
+          accessibilityLabel={t('dashboard.addSavings')}>
+          <View style={[styles.quickCircle, { backgroundColor: card, borderColor: border }]}>
+            <Ionicons name="wallet-outline" size={24} color={TxnKind.savings} />
+          </View>
+          <AppText variant="caption" color={muted} numberOfLines={1} style={styles.quickLabel}>
+            {t('dashboard.addSavings')}
+          </AppText>
         </Pressable>
       </RTLRow>
 
@@ -522,28 +544,31 @@ export default function HomeScreen() {
           value={formatPKR(summary?.income ?? 0)}
           meta={isOverall ? '—' : `${incomePct >= 0 ? '↑' : '↓'} ${Math.abs(incomePct)}%`}
           icon="arrow-up"
-          colors={txnKindGradient('income')}
+          tint={TxnKind.income}
+          ratio={incomeTotal > 0 ? 1 : 0}
         />
         <MetricTile
           label={t('dashboard.expenses')}
           value={formatPKR(summary?.expenses ?? 0)}
           meta={isOverall ? '—' : `${expensesPct >= 0 ? '↑' : '↓'} ${Math.abs(expensesPct)}%`}
           icon="arrow-down"
-          colors={txnKindGradient('expense')}
+          tint={TxnKind.expense}
+          ratio={expenseRatio}
         />
         <MetricTile
           label={t('dashboard.savings')}
           value={formatPKR(summary?.toSavings ?? 0)}
           meta="—"
           icon="wallet"
-          colors={txnKindGradient('savings')}
+          tint={TxnKind.savings}
+          ratio={savingsRatio}
         />
         <MetricTile
           label={t('dashboard.totalLent')}
           value={formatPKR(summary?.loans?.totalLent ?? 0)}
           meta={t('dashboard.peopleCount', { count: summary?.loans?.lentCount ?? 0 })}
           icon="people"
-          colors={['#60A5FA', '#2563EB']}
+          tint={text}
         />
       </View>
 
@@ -637,29 +662,6 @@ export default function HomeScreen() {
         )}
       </View>
 
-      {/* Quote — closing note at end of home scroll */}
-      {summary?.motivation?.tip ? (
-        <LinearGradient colors={['#3F2E14', '#78350F', '#451A03']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.quoteCard}>
-          <RTLRow gap={10} style={{ alignItems: 'flex-start' }}>
-            <LinearGradient colors={txnKindGradient('savings')} style={styles.quoteIcon}>
-              <Ionicons name="bulb" size={16} color="#FFFFFF" />
-            </LinearGradient>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <AppText variant="captionBold" color="#FDE68A" style={{ marginBottom: 2 }}>
-                {t('dashboard.motivation')}
-              </AppText>
-              <AppText variant="caption" color="rgba(255,255,255,0.9)" style={{ fontStyle: 'italic' }} numberOfLines={3}>
-                "{summary.motivation.tip}"
-              </AppText>
-              {summary.motivation.source ? (
-                <AppText variant="caption" color="rgba(255,255,255,0.5)" style={{ marginTop: 4, fontSize: 10 }} numberOfLines={1}>
-                  — {summary.motivation.source}
-                </AppText>
-              ) : null}
-            </View>
-          </RTLRow>
-        </LinearGradient>
-      ) : null}
     </DirectionScrollView>
   );
 }
@@ -680,9 +682,6 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(52,211,153,0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(52,211,153,0.35)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -717,33 +716,45 @@ const styles = StyleSheet.create({
   },
   hero: {
     marginHorizontal: Spacing.md,
-    borderRadius: Radius.xl,
+    borderRadius: 28,
     padding: 18,
-    marginBottom: 10,
+    marginBottom: 16,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(52,211,153,0.2)',
-  },
-  scopeTabs: {
-    marginBottom: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.10)',
   },
   heroGlowA: {
     position: 'absolute',
-    width: 180,
-    height: 180,
-    borderRadius: 90,
-    backgroundColor: 'rgba(52,211,153,0.12)',
-    top: -60,
-    right: -40,
-  },
-  heroGlowB: {
-    position: 'absolute',
-    width: 120,
-    height: 120,
-    borderRadius: 60,
+    width: 220,
+    height: 220,
+    borderRadius: 110,
     backgroundColor: 'rgba(255,255,255,0.05)',
-    bottom: -40,
-    left: -20,
+    top: -90,
+    right: -60,
+  },
+  trendWrap: { marginTop: 6 },
+  goalCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ratioSpacer: { height: 14 },
+  ratioTrack: { height: 4, borderRadius: 2, marginTop: 10, overflow: 'hidden' },
+  ratioFill: { height: 4, borderRadius: 2 },
+  quickItem: { flex: 1, alignItems: 'center', gap: 8 },
+  quickCircle: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scopeTabs: {
+    marginBottom: 12,
   },
   heroTop: { alignItems: 'flex-start' },
   heroLeft: { flex: 1, minWidth: 0 },
@@ -758,22 +769,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(16,185,129,0.2)',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: Radius.full,
+    backgroundColor: 'rgba(255,255,255,0.10)',
   },
-  deltaPillNeg: { backgroundColor: 'rgba(239,68,68,0.2)' },
   heroNote: { marginTop: 12, alignItems: 'flex-start' },
   goalBtn: {
     width: '100%',
     borderRadius: Radius.full,
     overflow: 'hidden',
-    shadowColor: TxnKind.savings,
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 3,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   goalBtnPressed: { opacity: 0.88, transform: [{ scale: 0.98 }] },
   goalBtnInner: {
@@ -824,8 +830,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   quickRow: { paddingHorizontal: Spacing.md, marginBottom: 14 },
-  quickOuter: { flex: 1 },
+  quickPressed: { opacity: 0.85 },
   quickBtn: {
+    flex: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: Radius.md,
     paddingVertical: 10,
     paddingHorizontal: 8,
@@ -839,7 +847,6 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.95)',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -886,8 +893,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg,
     paddingVertical: 12,
     paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(251,191,36,0.2)',
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
   quoteIcon: {

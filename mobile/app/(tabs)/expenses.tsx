@@ -1,4 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { tabBarInset } from '@/lib/tabBar';
 import {
   View,
   StyleSheet,
@@ -46,7 +47,7 @@ import { ReceiptViewer } from '@/components/ReceiptViewer';
 import { SegmentedTabs } from '@/components/SegmentedTabs';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
-import { Brand, Radius, Spacing, TxnKind, TxnKindSoft, TxnKindDeep, categoryTint, categoryColorAt } from '@/constants/theme';
+import { Brand, Radius, Spacing, TxnKind, TxnKindSoft, TxnKindDeep, categoryTint, categoryColorAt, InkGradient4, InkWaveA, InkWaveB } from '@/constants/theme';
 import { usePageChrome } from '@/hooks/usePageChrome';
 import { hasReceipt } from '@/lib/googleDrive';
 import { localeForLanguage } from '@/lib/language';
@@ -64,7 +65,7 @@ const FLOW_ACCENT: Record<FlowMode, string> = {
   savings: TxnKind.savings,
 };
 const FLOW_SOFT: Record<FlowMode, string> = {
-  all: '#6EE7B7',
+  all: '#D1D1D6',
   expense: TxnKindSoft.expense,
   income: TxnKindSoft.income,
   savings: TxnKindSoft.savings,
@@ -236,22 +237,17 @@ function MiniExpenseBars({
   const tipColor = FLOW_ACCENT[accent];
   const activeLabel =
     accent === 'income'
-      ? '#A7F3D0'
+      ? TxnKindSoft.income
       : accent === 'savings'
-        ? '#FDE68A'
+        ? TxnKindSoft.savings
         : accent === 'all'
-          ? '#A7F3D0'
-          : '#FECDD3';
+          ? '#E5E5EA'
+          : TxnKindSoft.expense;
   const mutedId = `barMuted-${accent}`;
   const hotId = `barHot-${accent}`;
   const deep = accent === 'all' ? Brand.primary : TxnKindDeep[accent];
   const soft = FLOW_SOFT[accent];
-  const mutedEnd =
-    accent === 'income' || accent === 'all'
-      ? '#064E3B'
-      : accent === 'savings'
-        ? '#3D2E14'
-        : '#4C0519';
+  const mutedEnd = '#1C1C1E';
 
   return (
     <View style={{ width, height }}>
@@ -732,7 +728,7 @@ export default function ExpensesScreen() {
     });
   };
 
-  const fabBottom = Math.max(insets.bottom, 12) + 16;
+  const fabBottom = tabBarInset(insets.bottom) + 4;
   const listBottomPad = fabBottom + 64;
 
   const renderTxnItem = (item: Transaction) => {
@@ -747,7 +743,8 @@ export default function ExpensesScreen() {
       ? t('expenses.savingsTransfer')
       : getCategoryLabel(item.category, item.customCategory, t);
     const title = item.note?.trim() || categoryLabel;
-    const meta = `${categoryLabel} • ${formatTransactionTime(item.date, i18n.language)}${attached ? ' · 📎' : ''}`;
+    const timeLabel = formatTransactionTime(item.date, i18n.language);
+    const meta = `${title === categoryLabel ? '' : `${categoryLabel} • `}${timeLabel}${attached ? ' · 📎' : ''}`;
     const amountColor = txnTint(item);
 
     return (
@@ -776,24 +773,9 @@ export default function ExpensesScreen() {
 
   const flowAccent = FLOW_ACCENT[flowMode];
   const flowSoft = FLOW_SOFT[flowMode];
-  const heroColors =
-    flowMode === 'income' || flowMode === 'all'
-      ? (['#062A22', '#065F46', '#047857', '#0A3D32'] as const)
-      : flowMode === 'savings'
-        ? (['#2A2110', '#5C4A1A', '#A8841C', '#1A160C'] as const)
-        : (['#2A0A12', '#4C0519', '#9F1239', '#1A080E'] as const);
-  const waveFillA =
-    flowMode === 'income' || flowMode === 'all'
-      ? 'rgba(4, 120, 87, 0.45)'
-      : flowMode === 'savings'
-        ? 'rgba(201, 162, 39, 0.4)'
-        : 'rgba(190, 18, 60, 0.4)';
-  const waveFillB =
-    flowMode === 'income' || flowMode === 'all'
-      ? 'rgba(6, 78, 59, 0.55)'
-      : flowMode === 'savings'
-        ? 'rgba(122, 95, 20, 0.5)'
-        : 'rgba(136, 19, 55, 0.5)';
+  const heroColors = InkGradient4;
+  const waveFillA = InkWaveA;
+  const waveFillB = InkWaveB;
 
   const deltaColor = flowSoft;
   const deltaPillBg = `${flowAccent}55`;
@@ -1021,11 +1003,6 @@ export default function ExpensesScreen() {
       <View style={styles.pageHeader}>
         <AppText variant="h2" color={text}>
           {t('expenses.pageTitle', { defaultValue: 'Cashflow' })}
-        </AppText>
-        <AppText variant="bodySmall" color={muted} style={styles.pageTagline}>
-          {t('expenses.pageTagline', {
-            defaultValue: 'Track money in, out, and saved.',
-          })}
         </AppText>
       </View>
 

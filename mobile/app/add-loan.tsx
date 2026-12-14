@@ -5,7 +5,6 @@ import {
   Pressable,
   Platform,
   TextInput,
-  Modal,
   Dimensions,
   Keyboard,
   ScrollView,
@@ -20,11 +19,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import api from '@/lib/api';
 import { AppText } from '@/components/AppText';
+import { BottomSheet } from '@/components/BottomSheet';
 import { RTLRow } from '@/components/RTLRow';
 import { useDialog } from '@/context/DialogContext';
 import { useAuth } from '@/context/AuthContext';
 import { getCurrency } from '@/constants/currencies';
-import { Radius, Spacing, TxnKind, TxnKindSoft, txnKindGradientDeep } from '@/constants/theme';
+import { Radius, Spacing, TxnKind, TxnKindSoft, txnKindGradientDeep, InkGradient3 } from '@/constants/theme';
 import { formatAmount } from '@/lib/format';
 import { getContactName } from '@/lib/contact';
 import { contactMatchesQuery, phoneKey } from '@/lib/phone';
@@ -357,11 +357,7 @@ export default function AddLoanScreen() {
           showsVerticalScrollIndicator={false}
           bounces={false}>
         <LinearGradient
-          colors={
-            isLent
-              ? ['#064E3B', '#047857', '#0F766E']
-              : ['#4C0519', '#9F1239', '#BE123C']
-          }
+          colors={[...InkGradient3]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={[styles.amountCard, { borderColor: `${accent}55`, shadowColor: accent }]}>
@@ -673,29 +669,20 @@ export default function AddLoanScreen() {
         />
       ) : null}
 
-      {showDuePicker && Platform.OS === 'ios' ? (
-        <Modal transparent animationType="slide" visible onRequestClose={() => setShowDuePicker(false)}>
-          <Pressable style={styles.modalBackdrop} onPress={() => setShowDuePicker(false)} />
-          <View style={[styles.modalSheet, { backgroundColor: card, paddingBottom: insets.bottom + 12 }]}>
-            <RTLRow style={{ justifyContent: 'space-between', marginBottom: 8 }}>
-              <AppText variant="bodySemibold" color={text}>
-                {t('loans.dueDate', { defaultValue: 'Due date' })}
-              </AppText>
-              <Pressable onPress={() => setShowDuePicker(false)}>
-                <AppText variant="bodySemibold" color={accent}>
-                  {t('common.done')}
-                </AppText>
-              </Pressable>
-            </RTLRow>
-            <DateTimePicker
-              value={dueDate || new Date()}
-              mode="date"
-              display="spinner"
-              themeVariant={isDark ? 'dark' : 'light'}
-              onChange={onDueChange}
-            />
-          </View>
-        </Modal>
+      {Platform.OS === 'ios' ? (
+        <BottomSheet
+          visible={showDuePicker}
+          title={t('loans.dueDate', { defaultValue: 'Due date' })}
+          onClose={() => setShowDuePicker(false)}
+          scrollable={false}>
+          <DateTimePicker
+            value={dueDate || new Date()}
+            mode="date"
+            display="spinner"
+            themeVariant={isDark ? 'dark' : 'light'}
+            onChange={onDueChange}
+          />
+        </BottomSheet>
       ) : null}
     </View>
   );

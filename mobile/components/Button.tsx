@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, type ViewStyle } from 'react-native';
 import { AppText } from '@/components/AppText';
-import { Brand, Radius } from '@/constants/theme';
+import { Radius } from '@/constants/theme';
 import { useColors } from '@/components/useColorScheme';
 
 type ButtonProps = {
@@ -15,14 +15,23 @@ type ButtonProps = {
 export function Button({ title, onPress, variant = 'primary', disabled, compact, style }: ButtonProps) {
   const colors = useColors();
   const flat = StyleSheet.flatten(style) || {};
-  const outlineAccent =
-    typeof flat.borderColor === 'string' ? flat.borderColor : Brand.primary;
+  const accentOverride = typeof flat.borderColor === 'string' ? flat.borderColor : null;
+  // A caller-supplied solid background (e.g. destructive red) keeps white text.
+  const customSolid = typeof flat.backgroundColor === 'string';
   const variantStyle =
     variant === 'primary'
-      ? styles.primary
+      ? { backgroundColor: colors.text }
       : variant === 'secondary'
-        ? styles.secondary
-        : [styles.outline, { backgroundColor: colors.field, borderColor: outlineAccent }];
+        ? { backgroundColor: colors.field }
+        : [styles.outline, { backgroundColor: 'transparent', borderColor: accentOverride ?? colors.border }];
+  const labelColor =
+    variant === 'outline'
+      ? accentOverride ?? colors.text
+      : variant === 'secondary'
+        ? colors.text
+        : customSolid
+          ? '#FFFFFF'
+          : colors.background;
 
   return (
     <Pressable
@@ -38,7 +47,7 @@ export function Button({ title, onPress, variant = 'primary', disabled, compact,
       ]}>
       <AppText
         variant="button"
-        color={variant === 'outline' ? outlineAccent : '#FFFFFF'}
+        color={labelColor}
         numberOfLines={1}
         align="center"
         shrink
@@ -63,12 +72,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     minHeight: 48,
   },
-  primary: { backgroundColor: Brand.primary },
-  secondary: { backgroundColor: Brand.secondarySoft },
   outline: {
-    backgroundColor: 'transparent',
-    borderWidth: 1.5,
-    borderColor: Brand.primary,
+    borderWidth: StyleSheet.hairlineWidth * 2,
   },
   buttonText: { textAlign: 'center' },
   pressed: { opacity: 0.88 },

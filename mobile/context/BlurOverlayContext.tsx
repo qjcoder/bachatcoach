@@ -9,8 +9,8 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { Image, Platform, StyleSheet, View } from 'react-native';
-import { captureRef } from 'react-native-view-shot';
+import { Platform, StyleSheet, View } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { useColorScheme } from '@/components/useColorScheme';
 import { DarkChrome } from '@/constants/Colors';
 
@@ -65,40 +65,31 @@ function PortalHost({
   );
 }
 
-type SnapshotFrostProps = {
-  active: boolean;
-  uri: string | null;
-  isDark: boolean;
-};
-
 /**
- * Real frosted backdrop: blurred screenshot + cool slate glass veil.
- * Veil stays navy/slate (matches Settings) — never green-tinted.
+ * Live backdrop behind dialogs and sheets: a real system blur on iOS (so it keeps
+ * up with scrolling/animation) and a neutral dim elsewhere. No screenshots.
  */
-function SnapshotFrost({ active, uri, isDark }: SnapshotFrostProps) {
-  if (!active || !uri) return null;
+function Frost({ active, isDark }: { active: boolean; isDark: boolean }) {
+  if (!active) return null;
 
   return (
     <View style={styles.frost} pointerEvents="auto">
-      <Image
-        source={{ uri }}
-        style={StyleSheet.absoluteFill}
-        resizeMode="cover"
-        blurRadius={Platform.OS === 'ios' ? 40 : 26}
-      />
+      {Platform.OS === 'ios' ? (
+        <BlurView
+          intensity={isDark ? 30 : 24}
+          tint={isDark ? 'systemUltraThinMaterialDark' : 'systemUltraThinMaterialLight'}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
       <View
         style={[
           StyleSheet.absoluteFill,
           {
-            backgroundColor: isDark ? DarkChrome.frostVeil : 'rgba(15, 23, 42, 0.32)',
-          },
-        ]}
-      />
-      <View
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            backgroundColor: isDark ? DarkChrome.frostHighlight : 'rgba(255, 255, 255, 0.16)',
+            backgroundColor: isDark
+              ? DarkChrome.frostVeil
+              : Platform.OS === 'ios'
+                ? 'rgba(0, 0, 0, 0.18)'
+                : 'rgba(0, 0, 0, 0.38)',
           },
         ]}
       />
@@ -107,8 +98,7 @@ function SnapshotFrost({ active, uri, isDark }: SnapshotFrostProps) {
 }
 
 /**
- * Wraps app content and hosts full-screen portals. Frost uses a captured,
- * blurred snapshot so the backdrop is a real blur with the right color.
+ * Wraps app content and hosts full-screen portals (dialogs, sheets) above a live blur.
  */
 export function BlurOverlayProvider({
   children,
@@ -119,14 +109,10 @@ export function BlurOverlayProvider({
 }) {
   const scheme = useColorScheme() ?? 'light';
   const isDark = scheme === 'dark';
-  const captureViewRef = useRef<View | null>(null);
   const blurTargetRef = useRef<View | null>(null);
   const frostCountRef = useRef(0);
   const [frosted, setFrosted] = useState(false);
   const [portalCount, setPortalCount] = useState(0);
-  const [snapshotUri, setSnapshotUri] = useState<string | null>(null);
-  const [frostReady, setFrostReady] = useState(false);
-  const capturingRef = useRef(false);
 
   const registerFrost = useCallback((active: boolean) => {
     frostCountRef.current = Math.max(0, frostCountRef.current + (active ? 1 : -1));
@@ -136,73 +122,15 @@ export function BlurOverlayProvider({
   /** Root frost paints the dim; keep app interactive under it except via the dismiss hit target. */
   const showFrost = frosted || portalCount > 0;
 
-  useEffect(() => {
-    if (!showFrost) {
-      setSnapshotUri(null);
-      setFrostReady(false);
-      capturingRef.current = false;
-      return;
-    }
-
-    let cancelled = false;
-    const failSafe = setTimeout(() => {
-      if (!cancelled) setFrostReady(true);
-    }, 450);
-
-    const run = async () => {
-      if (capturingRef.current || !captureViewRef.current) {
-        if (!cancelled) setFrostReady(true);
-        return;
-      }
-      capturingRef.current = true;
-      try {
-        const uri = await captureRef(captureViewRef, {
-          format: 'jpg',
-          quality: 0.75,
-          result: 'tmpfile',
-        });
-        if (!cancelled) {
-          setSnapshotUri(uri);
-          setFrostReady(true);
-        }
-      } catch {
-        if (!cancelled) {
-          setSnapshotUri(null);
-          setFrostReady(true);
-        }
-      } finally {
-        capturingRef.current = false;
-      }
-    };
-
-    const t = requestAnimationFrame(() => {
-      void run();
-    });
-
-    return () => {
-      cancelled = true;
-      clearTimeout(failSafe);
-      cancelAnimationFrame(t);
-    };
-  }, [showFrost]);
-
-  const revealOverlay = !showFrost || frostReady;
-
   return (
     <BlurTargetContext.Provider value={blurTargetRef}>
       <FrostRegistrarContext.Provider value={registerFrost}>
         <View style={styles.root}>
-          <View
-            ref={(node) => {
-              captureViewRef.current = node;
-              blurTargetRef.current = node;
-            }}
-            style={[styles.root, showFrost && snapshotUri ? styles.contentHidden : null]}
-            collapsable={false}>
+          <View ref={blurTargetRef} style={styles.root} collapsable={false}>
             {children}
           </View>
-          <SnapshotFrost active={showFrost} uri={snapshotUri} isDark={isDark} />
-          <PortalHost onCountChange={setPortalCount} showContent={revealOverlay} />
+          <Frost active={showFrost} isDark={isDark} />
+          <PortalHost onCountChange={setPortalCount} showContent />
           {/* Dialogs must sit above BottomSheet portals or confirms never receive taps. */}
           <View style={styles.dialogHost} pointerEvents="box-none">
             {overlay}
@@ -275,8 +203,5 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     zIndex: 11000,
     elevation: 11000,
-  },
-  contentHidden: {
-    opacity: 0,
   },
 });

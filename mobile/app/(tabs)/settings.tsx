@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { tabBarInset } from '@/lib/tabBar';
 import {
   View,
   StyleSheet,
@@ -469,7 +470,7 @@ export default function SettingsScreen() {
         <View style={{ backgroundColor: colors.card, paddingTop: insets.top }}>
           <View style={styles.customHeader}>
             <View style={styles.customHeaderTitle} pointerEvents="none">
-              <HeaderTitle title={t('settings.title')} subtitle={t('settings.subtitle')} />
+              <HeaderTitle title={t('settings.title')} />
             </View>
             <Pressable
               onPress={handleLogout}
@@ -512,7 +513,7 @@ export default function SettingsScreen() {
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: colors.background }]}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingBottom: tabBarInset(insets.bottom) }]}
       showsVerticalScrollIndicator={false}>
 
       {/* Profile card */}

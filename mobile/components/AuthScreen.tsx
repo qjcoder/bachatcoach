@@ -30,8 +30,8 @@ export function AuthScreen({ title, subtitle, children, footer }: AuthScreenProp
   const isDark = resolved === 'dark';
 
   const gradientColors = isDark
-    ? (['#020617', '#052e1f', '#064E3B', '#047857'] as const)
-    : (['#064E3B', '#065F46', '#047857', '#059669', '#10B981'] as const);
+    ? (['#000000', '#0A0A0B', '#141416', '#1E1E21'] as const)
+    : (['#1C1C1E', '#2A2A2E', '#36363A', '#48484C'] as const);
 
   return (
     <KeyboardAvoidingView
@@ -40,7 +40,7 @@ export function AuthScreen({ title, subtitle, children, footer }: AuthScreenProp
       keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 20}>
       <LinearGradient
         colors={[...gradientColors]}
-        locations={isDark ? [0, 0.3, 0.65, 1] : [0, 0.25, 0.5, 0.75, 1]}
+        locations={[0, 0.3, 0.65, 1]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={StyleSheet.absoluteFill}

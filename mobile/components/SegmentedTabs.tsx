@@ -11,6 +11,10 @@ type SegmentedTabsProps<T extends string> = {
   accentColor?: string;
   /** Track / inactive background */
   trackColor?: string;
+  /** Label color on the active pill — defaults to white. */
+  activeTextColor?: string;
+  /** Label color on inactive pills — defaults to the muted theme color. */
+  inactiveTextColor?: string;
 };
 
 export function SegmentedTabs<T extends string>({
@@ -19,6 +23,8 @@ export function SegmentedTabs<T extends string>({
   onChange,
   accentColor = Brand.primary,
   trackColor,
+  activeTextColor = '#FFFFFF',
+  inactiveTextColor,
 }: SegmentedTabsProps<T>) {
   const colors = useColors();
 
@@ -34,16 +40,16 @@ export function SegmentedTabs<T extends string>({
               styles.tab,
               isActive && {
                 backgroundColor: accentColor,
-                shadowColor: accentColor,
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.3,
-                shadowRadius: 4,
-                elevation: 2,
+                shadowColor: '#000000',
+                shadowOffset: { width: 0, height: 1 },
+                shadowOpacity: 0.12,
+                shadowRadius: 3,
+                elevation: 1,
               },
             ]}>
             <AppText
               variant="bodySmallBold"
-              color={isActive ? '#FFFFFF' : colors.muted}
+              color={isActive ? activeTextColor : inactiveTextColor ?? colors.muted}
               align="center"
               numberOfLines={2}
               adjustsFontSizeToFit

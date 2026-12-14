@@ -124,7 +124,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(2,6,23,0.78)',
   },
   card: {

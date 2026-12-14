@@ -42,7 +42,7 @@ import {
   TxnKind,
   TxnKindDeep,
   TxnKindSoft,
-  txnKindGradientDeep,
+  InkGradient3,
 } from '@/constants/theme';
 import { getContactName } from '@/lib/contact';
 import { scriptLanguage } from '@/lib/language';
@@ -103,11 +103,7 @@ export default function LoanLedgerScreen() {
   const isBorrowed = report?.direction === 'i_borrowed';
   const tint = isBorrowed ? TxnKind.expense : TxnKind.income;
   const tintSoft = isBorrowed ? TxnKindSoft.expense : TxnKindSoft.income;
-  const gradient = useMemo(
-    () =>
-      isBorrowed ? txnKindGradientDeep('expense') : txnKindGradientDeep('income'),
-    [isBorrowed]
-  );
+  const gradient = InkGradient3;
 
   const shareLedgerPdf = useCallback(async () => {
     if (!report || sharing) return;
@@ -206,7 +202,7 @@ export default function LoanLedgerScreen() {
       navigation.setOptions({
         title: getContactName(data.contact, i18n.language),
         headerStyle: {
-          backgroundColor: borrowed ? TxnKindDeep.expense : TxnKindDeep.income,
+          backgroundColor: '#1C1C1E',
         },
         headerTintColor: '#FFFFFF',
       });
@@ -220,7 +216,7 @@ export default function LoanLedgerScreen() {
       title: report ? getContactName(report, i18n.language) : t('loans.ledgerTitle'),
       headerRight: undefined,
       headerStyle: {
-        backgroundColor: borrowed ? TxnKindDeep.expense : TxnKindDeep.income,
+        backgroundColor: '#1C1C1E',
       },
       headerTintColor: '#FFFFFF',
     });

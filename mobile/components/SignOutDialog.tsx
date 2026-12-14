@@ -20,10 +20,10 @@ import { DarkChrome } from '@/constants/Colors';
 const MASCOT = require('@/assets/images/see-you-soon-mascot.png');
 const LOGO_MARK = require('@/assets/images/logo-mark.png');
 
-const GREEN = '#34D399';
-const GREEN_DEEP = '#059669';
-const SAFE_BG = 'rgba(5, 150, 105, 0.12)';
-const SAFE_BORDER = 'rgba(52, 211, 153, 0.45)';
+const GREEN = '#8E8E93';
+const GREEN_DEEP = '#3A3A3C';
+const SAFE_BG = 'rgba(255, 255, 255, 0.06)';
+const SAFE_BORDER = 'rgba(255, 255, 255, 0.18)';
 
 type Props = {
   visible: boolean;
@@ -142,7 +142,7 @@ export function SignOutDialog({ visible, busy, onClose, onConfirm }: Props) {
               disabled={busy}
               style={({ pressed }) => [styles.signOutPress, pressed && styles.pressed, busy && styles.busy]}>
               <LinearGradient
-                colors={[GREEN, GREEN_DEEP]}
+                colors={['#48484A', '#2C2C2E']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.signOutBtn}>

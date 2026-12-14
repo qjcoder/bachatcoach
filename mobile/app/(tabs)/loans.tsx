@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { tabBarInset } from '@/lib/tabBar';
 import {
   View,
   StyleSheet,
@@ -26,7 +27,7 @@ import { SegmentedTabs } from '@/components/SegmentedTabs';
 import { BottomSheet } from '@/components/BottomSheet';
 import { RTLRow } from '@/components/RTLRow';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Brand, Radius, Spacing, TxnKind, TxnKindSoft } from '@/constants/theme';
+import { Brand, Radius, Spacing, TxnKind, TxnKindSoft, InkGradient4, InkWaveA, InkWaveB } from '@/constants/theme';
 import { usePageChrome } from '@/hooks/usePageChrome';
 import { useAuth } from '@/context/AuthContext';
 import { useDialog } from '@/context/DialogContext';
@@ -216,16 +217,11 @@ export default function LoansScreen() {
 
   const tabAccent = tab === 'i_lent' ? LENT : BORROWED;
   const tabSoft = tab === 'i_lent' ? LENT_SOFT : BORROWED_SOFT;
-  const fabBottom = Math.max(insets.bottom, 12) + 16;
+  const fabBottom = tabBarInset(insets.bottom) + 4;
 
-  const heroColors =
-    tab === 'i_lent'
-      ? (['#062A22', '#065F46', '#047857', '#0A3D32'] as const)
-      : (['#2A0A12', '#4C0519', '#9F1239', '#1A080E'] as const);
-  const waveFillA =
-    tab === 'i_lent' ? 'rgba(4, 120, 87, 0.45)' : 'rgba(190, 18, 60, 0.4)';
-  const waveFillB =
-    tab === 'i_lent' ? 'rgba(6, 78, 59, 0.55)' : 'rgba(136, 19, 55, 0.5)';
+  const heroColors = InkGradient4;
+  const waveFillA = InkWaveA;
+  const waveFillB = InkWaveB;
 
   const heroLabel = tab === 'i_lent' ? t('loans.totalLent') : t('loans.totalBorrowed');
   const heroAmount = tab === 'i_lent' ? summary.totalLent : summary.totalBorrowed;
@@ -339,41 +335,12 @@ export default function LoansScreen() {
     );
   };
 
-  const metaLine = (
-    amount: number,
-    peopleCount: number,
-    loansCount: number,
-    color: string
-  ) => {
-    if (peopleCount === 0) {
-      return (
-        <AppText variant="caption" color={color}>
-          {t('loans.peopleCount', { count: 0 })}
-          {' • '}
-          {t('loans.noActiveLoansLabel', { defaultValue: 'No active loans' })}
-        </AppText>
-      );
-    }
-    return (
-      <AppText variant="caption" color={color}>
-        {formatPKR(amount)}
-        {' • '}
-        {t('loans.peopleCount', { count: peopleCount })}
-        {' • '}
-        {t('loans.activeLoansFull', {
-          count: loansCount,
-          defaultValue: `${loansCount} active loans`,
-        })}
-      </AppText>
-    );
-  };
-
   return (
     <View style={[styles.container, { backgroundColor: bg, paddingTop: insets.top + 8 }]}>
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: insets.bottom + fabBottom + 64 },
+          { paddingBottom: fabBottom + 64 },
         ]}
         refreshControl={
           <RefreshControl
@@ -390,9 +357,6 @@ export default function LoansScreen() {
         <View style={styles.headerText}>
           <AppText variant="h2" color={text}>
             {t('loans.title')}
-          </AppText>
-          <AppText variant="bodySmall" color={muted}>
-            {t('loans.pageTagline')}
           </AppText>
         </View>
 
@@ -511,18 +475,6 @@ export default function LoansScreen() {
         {/* Active tab list only — Given and Borrowed stay separate */}
         {tab === 'i_lent' ? (
           <View style={[styles.section, { backgroundColor: card, borderColor: `${LENT}40` }]}>
-            <RTLRow style={styles.sectionHeader} gap={10}>
-              <View style={[styles.sectionIcon, { backgroundColor: `${LENT}22` }]}>
-                <Ionicons name="hand-left-outline" size={16} color={LENT} />
-              </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <AppText variant="bodySemibold" color={text} numberOfLines={1}>
-                  {t('loans.moneyYouGave', { defaultValue: 'Money You Gave to Others' })}
-                </AppText>
-                {metaLine(summary.totalLent, summary.lentPeople, summary.lentLoans, `${LENT}CC`)}
-              </View>
-            </RTLRow>
-
             {lentPreview.length === 0 ? (
               <EmptyState
                 compact
@@ -561,23 +513,6 @@ export default function LoansScreen() {
           </View>
         ) : (
           <View style={[styles.section, { backgroundColor: card, borderColor: `${BORROWED}40` }]}>
-            <RTLRow style={styles.sectionHeader} gap={10}>
-              <View style={[styles.sectionIcon, { backgroundColor: `${BORROWED}22` }]}>
-                <Ionicons name="hand-right-outline" size={16} color={BORROWED} />
-              </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <AppText variant="bodySemibold" color={text} numberOfLines={1}>
-                  {t('loans.moneyYouOwe', { defaultValue: 'Money You Owe to Others' })}
-                </AppText>
-                {metaLine(
-                  summary.totalBorrowed,
-                  summary.borrowedPeople,
-                  summary.borrowedLoans,
-                  `${BORROWED}CC`
-                )}
-              </View>
-            </RTLRow>
-
             {borrowedPreview.length === 0 ? (
               <EmptyState
                 compact

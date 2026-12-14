@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { tabBarInset } from '@/lib/tabBar';
 import { View, StyleSheet, RefreshControl, Pressable, ActivityIndicator } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { DirectionScrollView } from '@/components/DirectionScrollView';
@@ -19,10 +20,11 @@ import { RTLRow } from '@/components/RTLRow';
 import { ProgressBar } from '@/components/ProgressBar';
 import { RingProgress } from '@/components/RingProgress';
 import { DonutChart } from '@/components/DonutChart';
+import { TrendChart } from '@/components/TrendChart';
 import { SegmentedTabs } from '@/components/SegmentedTabs';
 import { useDirection } from '@/hooks/useDirection';
 import { getCurrency } from '@/constants/currencies';
-import { Brand, Radius, Spacing, TxnKind, categoryTint, txnKindGradient } from '@/constants/theme';
+import { Brand, Radius, Spacing, TxnKind, categoryTint, InkGradient3 } from '@/constants/theme';
 import { localeForLanguage, scriptLanguage } from '@/lib/language';
 import { currentMonthSummaryParams, deviceTimeZone } from '@/lib/transactionPeriod';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -230,7 +232,7 @@ export default function InsightsScreen() {
   return (
     <DirectionScrollView
       style={[styles.container, { backgroundColor: bg }]}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 8, paddingBottom: tabBarInset(insets.bottom) }]}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -245,9 +247,6 @@ export default function InsightsScreen() {
       <View style={styles.header}>
         <AppText variant="h1" color={text} style={headingBlock}>
           {t('insights.title')}
-        </AppText>
-        <AppText variant="bodySmall" color={muted} style={[styles.tagline, textBlock]}>
-          {t('insights.pageTagline')}
         </AppText>
       </View>
 
@@ -277,13 +276,7 @@ export default function InsightsScreen() {
                 <AppText variant="bodySemibold" color={text} style={textBlock}>
                   {t(healthLabelKey(healthScore))}
                 </AppText>
-                <AppText variant="caption" color={muted} style={[styles.healthHint, textBlock]}>
-                  {t(healthHintKey(healthScore))}
-                </AppText>
                 <ProgressBar progress={healthScore} height={8} color={TxnKind.savings} />
-                <AppText variant="caption" color={muted} style={[styles.rateCaption, textBlock]}>
-                  {t('dashboard.savingsRate')}: {healthScore}%
-                </AppText>
               </View>
             </RTLRow>
           </Card>
@@ -295,31 +288,33 @@ export default function InsightsScreen() {
               iconColor={Brand.primary}
               titleColor={text}
             />
-            <CompareRow
-              label={t('insights.incomeChange')}
-              value={data?.vsLastMonth?.income ?? 0}
-              formatPKR={formatPKR}
-              kind="income"
-            />
-            <CompareRow
-              label={t('insights.expenseChange')}
-              value={data?.vsLastMonth?.expenses ?? 0}
-              formatPKR={formatPKR}
-              kind="expense"
-            />
-            <CompareRow
-              label={t('insights.toSavingsChange')}
-              value={data?.vsLastMonth?.toSavings ?? 0}
-              formatPKR={formatPKR}
-              kind="savings"
-            />
-            <CompareRow
-              label={t('insights.savedChange')}
-              value={data?.vsLastMonth?.saved ?? 0}
-              formatPKR={formatPKR}
-              kind="savings"
-              last
-            />
+            <View style={styles.compareGrid}>
+              <CompareTile
+                label={t('insights.incomeChange')}
+                value={data?.vsLastMonth?.income ?? 0}
+                formatPKR={formatPKR}
+                kind="income"
+              />
+              <CompareTile
+                label={t('insights.expenseChange')}
+                value={data?.vsLastMonth?.expenses ?? 0}
+                formatPKR={formatPKR}
+                kind="expense"
+                invert
+              />
+              <CompareTile
+                label={t('insights.toSavingsChange')}
+                value={data?.vsLastMonth?.toSavings ?? 0}
+                formatPKR={formatPKR}
+                kind="savings"
+              />
+              <CompareTile
+                label={t('insights.savedChange')}
+                value={data?.vsLastMonth?.saved ?? 0}
+                formatPKR={formatPKR}
+                kind="savings"
+              />
+            </View>
           </Card>
 
           <Card variant="elevated" style={[styles.panel, panelChrome]}>
@@ -391,7 +386,7 @@ export default function InsightsScreen() {
             accessibilityRole="button"
             accessibilityLabel={t('insights.viewGoals')}>
             <LinearGradient
-              colors={['#3F2E14', '#2A2110', '#1A160C']}
+              colors={[...InkGradient3]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={styles.goalsCard}>
@@ -400,10 +395,10 @@ export default function InsightsScreen() {
                   <Ionicons name="flag" size={18} color={Brand.secondary} />
                 </View>
                 <View style={styles.goalsCopy}>
-                  <AppText variant="bodySemibold" color="#FDE68A" style={textBlock}>
+                  <AppText variant="bodySemibold" color="#F5F5F7" style={textBlock}>
                     {t('insights.viewGoals')}
                   </AppText>
-                  <AppText variant="caption" color="rgba(253,230,138,0.7)" style={textBlock}>
+                  <AppText variant="caption" color="rgba(255,255,255,0.6)" style={textBlock}>
                     {t('insights.goalsCta')}
                   </AppText>
                 </View>
@@ -413,16 +408,16 @@ export default function InsightsScreen() {
           </Pressable>
 
           <LinearGradient
-            colors={['#3F2E14', '#78350F', '#451A03']}
+            colors={[...InkGradient3]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.quoteCard}>
             <RTLRow gap={10} style={{ alignItems: 'flex-start' }}>
-              <LinearGradient colors={txnKindGradient('savings')} style={styles.quoteIcon}>
-                <Ionicons name="chatbubble-ellipses" size={14} color="#1C1917" />
-              </LinearGradient>
+              <View style={[styles.quoteIcon, { backgroundColor: 'rgba(255,255,255,0.12)' }]}>
+                <Ionicons name="chatbubble-ellipses-outline" size={14} color="#F5F5F7" />
+              </View>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <AppText variant="captionBold" color="#FDE68A" style={{ marginBottom: 4 }}>
+                <AppText variant="captionBold" color="#F5F5F7" style={{ marginBottom: 4 }}>
                   {t('insights.quoteOfDay')}
                 </AppText>
                 <AppText variant="caption" color="rgba(255,255,255,0.9)" style={[textBlock, { fontStyle: 'italic' }]}>
@@ -445,9 +440,6 @@ export default function InsightsScreen() {
             iconColor={Brand.primary}
             titleColor={text}
           />
-          <AppText variant="caption" color={muted} style={[styles.reportHint, headingBlock]}>
-            {t('insights.reportYear')}
-          </AppText>
           <RTLRow style={styles.yearRow} gap={12}>
             <Pressable onPress={() => changeYear(-1)} style={[styles.yearBtn, { borderColor: border, backgroundColor: well }]}>
               <Ionicons name="chevron-back" size={20} color={Brand.primary} />
@@ -465,6 +457,23 @@ export default function InsightsScreen() {
               <Ionicons name="chevron-forward" size={20} color={Brand.primary} />
             </Pressable>
           </RTLRow>
+
+          {report && report.months.length > 1 ? (
+            <View style={styles.reportChart}>
+              <TrendChart
+                data={report.months.map((row) => ({
+                  label: formatMonthShort(row.month).slice(0, 1),
+                  income: row.income,
+                  expense: row.expenses,
+                }))}
+                height={110}
+                incomeColor={TxnKind.income}
+                expenseColor={TxnKind.expense}
+                labelColor={muted}
+                highlightLast={false}
+              />
+            </View>
+          ) : null}
 
           <View style={[styles.reportTable, { borderColor: border }]}>
             <RTLRow style={[styles.reportHeader, { backgroundColor: well }]} gap={4}>
@@ -487,7 +496,9 @@ export default function InsightsScreen() {
                 </AppText>
               </View>
             </RTLRow>
-            {report?.months.map((row) => (
+            {report?.months
+              .filter((row) => row.income !== 0 || row.expenses !== 0 || row.saved !== 0)
+              .map((row) => (
               <RTLRow key={row.month} style={[styles.reportRow, { borderBottomColor: border }]} gap={4}>
                 <AppText variant="caption" color={text} style={styles.colMonth} align="center">
                   {formatMonthShort(row.month)}
@@ -600,37 +611,44 @@ export default function InsightsScreen() {
   );
 }
 
-function CompareRow({
+function CompareTile({
   label,
   value,
   formatPKR,
   kind,
-  last,
+  invert,
 }: {
   label: string;
   value: number;
   formatPKR: (n: number) => string;
   kind: 'income' | 'expense' | 'savings';
-  last?: boolean;
+  /** For expenses, a decrease is the good direction. */
+  invert?: boolean;
 }) {
   const { textBlock } = useDirection();
-  const { muted, border } = usePageChrome();
-  const color = value === 0 ? muted : TxnKind[kind];
+  const { muted, well } = usePageChrome();
+  const color = TxnKind[kind];
   const icon = value === 0 ? 'remove' : value > 0 ? 'arrow-up' : 'arrow-down';
+  const good = value === 0 ? null : invert ? value < 0 : value > 0;
 
   return (
-    <RTLRow style={[styles.compareRow, { borderBottomColor: border }, last && styles.compareRowLast]} gap={8}>
-      <AppText variant="bodySmall" color={muted} style={[styles.compareLabel, textBlock]}>
+    <View style={[styles.compareTile, { backgroundColor: well }]}>
+      <RTLRow gap={6} style={{ alignItems: 'center' }}>
+        <View style={[styles.compareChip, { backgroundColor: `${color}22` }]}>
+          <Ionicons name={icon} size={13} color={color} />
+        </View>
+        {good !== null ? (
+          <View style={[styles.goodDot, { backgroundColor: good ? TxnKind.income : TxnKind.expense }]} />
+        ) : null}
+      </RTLRow>
+      <AppText variant="amountSm" color={value === 0 ? muted : color} numberOfLines={1} adjustsFontSizeToFit style={{ marginTop: 10 }}>
+        {value > 0 ? '+' : ''}
+        {formatPKR(value)}
+      </AppText>
+      <AppText variant="caption" color={muted} style={[{ marginTop: 2 }, textBlock]} numberOfLines={1}>
         {label}
       </AppText>
-      <RTLRow gap={4} style={styles.compareValue}>
-        <Ionicons name={icon} size={14} color={color} />
-        <AppText variant="amountSm" color={color}>
-          {value > 0 ? '+' : ''}
-          {formatPKR(value)}
-        </AppText>
-      </RTLRow>
-    </RTLRow>
+    </View>
   );
 }
 
@@ -644,6 +662,10 @@ const styles = StyleSheet.create({
     marginTop: 12,
     borderWidth: 1,
   },
+  compareGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  compareTile: { flexGrow: 1, flexBasis: '47%', borderRadius: Radius.lg, padding: 14 },
+  compareChip: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  goodDot: { width: 6, height: 6, borderRadius: 3 },
   healthBody: { alignItems: 'center' },
   healthCopy: { flex: 1, minWidth: 0, gap: 8 },
   healthHint: { lineHeight: 18 },
@@ -694,6 +716,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  reportChart: { marginBottom: 14 },
   reportHint: { marginBottom: 8 },
   yearRow: { justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
   yearBtn: {

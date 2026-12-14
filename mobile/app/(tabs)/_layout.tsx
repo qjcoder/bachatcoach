@@ -6,7 +6,8 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Colors from '@/constants/Colors';
-import { Shadow } from '@/constants/theme';
+import { Glass } from '@/components/Glass';
+import { TAB_BAR_HEIGHT, TAB_BAR_SIDE_MARGIN, tabBarBottomOffset } from '@/lib/tabBar';
 import { getFontFamily, Type } from '@/constants/typography';
 import { useColorScheme } from '@/components/useColorScheme';
 import { useIsRTL } from '@/hooks/useIsRTL';
@@ -35,16 +36,25 @@ export default function TabLayout() {
     <View style={{ flex: 1, direction: isRTL ? 'rtl' : 'ltr' }}>
     <Tabs
       screenOptions={{
+        // Floating glass pill: content scrolls underneath (screens pad with tabBarInset).
         tabBarStyle: {
-          backgroundColor: colors.tabBar,
-          borderTopColor: colors.border,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          height: 56 + insets.bottom,
-          paddingBottom: insets.bottom,
-          paddingTop: 6,
-          ...Shadow.card,
+          position: 'absolute',
+          left: TAB_BAR_SIDE_MARGIN,
+          right: TAB_BAR_SIDE_MARGIN,
+          bottom: tabBarBottomOffset(insets.bottom),
+          height: TAB_BAR_HEIGHT,
+          paddingTop: 8,
+          paddingBottom: 8,
+          borderRadius: TAB_BAR_HEIGHT / 2,
+          borderTopWidth: 0,
+          backgroundColor: 'transparent',
+          elevation: 0,
+          overflow: 'hidden',
         },
-        tabBarActiveTintColor: colors.tint,
+        tabBarBackground: () => (
+          <Glass style={[StyleSheet.absoluteFill, { borderRadius: TAB_BAR_HEIGHT / 2 }]} />
+        ),
+        tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.muted,
         tabBarLabelStyle: {
           fontFamily: getFontFamily(lang, Type.tab.fontWeight),

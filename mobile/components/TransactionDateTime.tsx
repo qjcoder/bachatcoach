@@ -38,7 +38,7 @@ export function TransactionDateTime({
   const muted = dark ? 'rgba(255,255,255,0.55)' : colors.muted;
   const field = dark ? 'rgba(255,255,255,0.06)' : colors.field;
   const border = dark ? 'rgba(255,255,255,0.1)' : colors.border;
-  const card = dark ? '#0F1C19' : colors.card;
+  const card = dark ? '#1C1C1E' : colors.card;
   const themeVariant = dark ? 'dark' : scheme;
 
   const closePickers = () => {
