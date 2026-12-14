@@ -800,8 +800,9 @@ export default function AddTransactionScreen() {
         )}
 
         {/* Categories — filled tiles */}
-        {!isSavings && !keyboardOpen ? (
+        {!isSavings ? (
           <View style={styles.catBlock}>
+            {!keyboardOpen ? (
             <View style={styles.catGrid}>
               {categories.map((cat) => {
                 const selected = category === cat;
@@ -853,8 +854,9 @@ export default function AddTransactionScreen() {
                 );
               })}
             </View>
+            ) : null}
 
-            {subtypeConfig ? (
+            {subtypeConfig && !keyboardOpen ? (
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
