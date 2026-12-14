@@ -7,7 +7,7 @@ import { Brand, Radius } from '@/constants/theme';
 import { usePageChrome } from '@/hooks/usePageChrome';
 import { useLayoutScale } from '@/lib/layout';
 
-const AVATAR_COLORS = ['#3E7C66', '#6B7A99', '#A38B5B', '#8E7BA3', '#B9825A', '#C58FA0'] as const;
+const AVATAR_COLORS = ['#0E8A63', '#4F6BD8', '#C9962B', '#8B5CF6', '#E07A3F', '#D9689A'] as const;
 
 export function avatarColorForName(name: string) {
   let hash = 0;

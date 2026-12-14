@@ -87,12 +87,12 @@ const styles = StyleSheet.create({
   edgeLight: { borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(0,0,0,0.08)' },
   edgeDark: { borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.14)' },
   solidLight: {
-    backgroundColor: 'rgba(247,246,243,0.97)',
+    backgroundColor: 'rgba(255,255,255,0.97)',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(0,0,0,0.08)',
   },
   solidDark: {
-    backgroundColor: 'rgba(27,28,31,0.97)',
+    backgroundColor: 'rgba(26,28,32,0.97)',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.12)',
   },

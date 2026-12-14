@@ -8,17 +8,17 @@ const tintColorDark = TxnKindSoft.income;
  * Avoid green-black (#0A1512 / #07110F) so tab bar, pages, and popups stay consistent.
  */
 export const DarkChrome = {
-  background: '#111214',
-  card: '#1B1C1F',
-  field: '#26272B',
-  fieldFocused: '#303136',
-  border: '#2E2F34',
-  muted: '#A4A3A9',
-  text: '#F3F2EF',
+  background: '#0D0E10',
+  card: '#1A1C20',
+  field: '#26282D',
+  fieldFocused: '#30333A',
+  border: '#2C2E34',
+  muted: '#A9A8AF',
+  text: '#F6F5F2',
   /** Frost / dialog glass — neutral, never tinted */
   frostVeil: 'rgba(0, 0, 0, 0.45)',
   frostHighlight: 'rgba(255, 255, 255, 0.06)',
-  dialog: '#1B1C1F',
+  dialog: '#1A1C20',
   dialogBorder: 'rgba(255, 255, 255, 0.08)',
 } as const;
 
@@ -27,10 +27,10 @@ export default {
     text: Brand.text,
     background: Brand.background,
     card: Brand.card,
-    field: '#ECEAE5',
-    fieldFocused: '#E2DFD8',
+    field: '#EFEEEA',
+    fieldFocused: '#E4E2DB',
     tint: tintColorLight,
-    tabIconDefault: '#6E6C68',
+    tabIconDefault: '#5F5D58',
     tabIconSelected: tintColorLight,
     tabBar: Brand.card,
     border: Brand.border,

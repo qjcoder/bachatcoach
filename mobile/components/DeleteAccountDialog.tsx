@@ -20,9 +20,9 @@ const MASCOT = require('@/assets/images/miss-you-mascot.png');
 const GREEN = '#8E8E93';
 const WARN_BG = 'rgba(181, 82, 78, 0.12)';
 const WARN_BORDER = 'rgba(208, 132, 127, 0.55)';
-const WARN_TITLE = '#D0847F';
+const WARN_TITLE = '#EE7F78';
 const WARN_BODY = 'rgba(208, 132, 127, 0.72)';
-const DELETE_BG = '#B5524E';
+const DELETE_BG = '#D2453F';
 
 type Props = {
   visible: boolean;
